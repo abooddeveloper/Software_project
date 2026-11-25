@@ -15,5 +15,8 @@ app.get("/health", (req, res) => {
     status: "OK",
   });
 });
+app.get("/api", (req, res) => {
+  res.json({ message: "API is working" });
+});
 
 export default app;
