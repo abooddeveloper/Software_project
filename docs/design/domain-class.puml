@@ -1,0 +1,152 @@
+@startuml domain-class
+title PayLink - Domain Class Diagram
+skinparam classAttributeIconSize 0
+hide empty members
+
+enum Role {
+  CUSTOMER
+  AGENT
+  ADMIN
+  SUPPORT
+}
+enum VerificationLevel {
+  BASIC
+  VERIFIED
+}
+enum PaymentState {
+  INITIATED
+  FUNDS_HELD
+  SENT_TO_BILLER
+  UNKNOWN
+  COMPLETED
+  FAILED
+  REJECTED
+  REFUNDED
+}
+enum EntryType {
+  TOP_UP
+  HOLD
+  CHARGE
+  RELEASE
+  REFUND
+  FEE
+  COMMISSION
+  COMMISSION_REVERSAL
+}
+
+class User {
+  id
+  name
+  phone
+  passwordHash
+  role : Role
+  level : VerificationLevel
+  blockedUntil
+}
+class Wallet {
+  id
+  +availableBalance() : Money
+  +heldBalance() : Money
+}
+class LedgerTransaction {
+  id
+  createdAt
+  reason
+}
+class LedgerEntry {
+  account : AVAILABLE | HELD | SYSTEM
+  type : EntryType
+  amount : Money
+}
+class Payment {
+  reference
+  idempotencyKey
+  amount : Money
+  fee : Money
+  customerPhone
+  state : PaymentState
+  +total() : Money
+  +apply(event)
+}
+class PaymentStatusChange {
+  fromState
+  toState
+  event
+  actor
+  at
+}
+class Biller {
+  code
+  name
+  category
+  active
+}
+class BillerService {
+  name
+  minAmount : Money
+  maxAmount : Money
+  requiredFields
+}
+class FeeRule {
+  kind : FIXED | PERCENTAGE | TIERED
+  parameters
+}
+class Promotion {
+  startDate
+  endDate
+}
+class LimitRule {
+  level : VerificationLevel
+  dailyLimit : Money
+}
+class RefundRequest {
+  status
+  reason
+}
+class Notification {
+  channel : SMS | PUSH
+  attempts
+  status
+}
+class ReconciliationReport {
+  businessDate
+}
+class Difference {
+  kind
+  billerAmount : Money
+}
+class AuditRecord {
+  actor
+  action
+  reason
+  before
+  after
+  at
+}
+interface BillerAdapter {
+  +inquire(fields) : Bill
+  +pay(payment) : BillerResult
+  +queryStatus(reference) : BillerResult
+}
+
+User "1" -- "1" Wallet : owns
+Wallet "1" -- "0..*" LedgerEntry
+LedgerTransaction "1" *-- "2..*" LedgerEntry
+Payment "0..1" -- "0..*" LedgerTransaction
+Wallet "1" -- "0..*" Payment : pays
+User "0..1" -- "0..*" Payment : agent
+Payment "1" *-- "1..*" PaymentStatusChange
+Payment "0..*" -- "1" BillerService
+Biller "1" *-- "1..*" BillerService
+BillerService "0..*" -- "1" FeeRule
+Biller "1" -- "0..*" Promotion
+Payment "1" -- "0..*" RefundRequest
+Payment "1" -- "0..*" Notification
+ReconciliationReport "1" *-- "0..*" Difference
+Difference "0..*" -- "0..1" Payment
+Biller "1" -- "0..*" ReconciliationReport
+BillerAdapter "1" -- "1" Biller : hides protocol of
+LimitRule ..> User : applies by level
+AuditRecord ..> LedgerTransaction
+Payment ..> PaymentState
+@enduml
