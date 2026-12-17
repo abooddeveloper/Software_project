@@ -1,0 +1,175 @@
+@startuml er
+title PayLink - ER Diagram
+hide circle
+skinparam linetype ortho
+
+entity users {
+  * id : uuid <<PK>>
+  --
+  name : text
+  phone : text <<UK>>
+  password_hash : text
+  role : text
+  verification_level : text
+  national_id : text
+  blocked_until : timestamptz
+  block_reason : text
+}
+entity wallets {
+  * id : uuid <<PK>>
+  --
+  user_id : uuid <<FK, UK>>
+}
+entity ledger_transactions {
+  * id : uuid <<PK>>
+  --
+  payment_id : uuid <<FK, null>>
+  reason : text
+  created_at : timestamptz
+}
+entity ledger_entries {
+  * id : bigint <<PK>>
+  --
+  transaction_id : uuid <<FK>>
+  wallet_id : uuid <<FK, null for system>>
+  account : text
+  type : text
+  amount : numeric(14,2) signed
+}
+entity billers {
+  * id : uuid <<PK>>
+  --
+  code : text <<UK>>
+  name : text
+  category : text
+  active : boolean
+}
+entity biller_services {
+  * id : uuid <<PK>>
+  --
+  biller_id : uuid <<FK>>
+  fee_rule_id : uuid <<FK>>
+  name : text
+  required_fields : jsonb
+  min_amount : numeric(14,2)
+  max_amount : numeric(14,2)
+}
+entity fee_rules {
+  * id : uuid <<PK>>
+  --
+  kind : text
+  parameters : jsonb
+}
+entity promotions {
+  * id : uuid <<PK>>
+  --
+  biller_id : uuid <<FK>>
+  start_date : date
+  end_date : date
+}
+entity limit_rules {
+  * verification_level : text <<PK>>
+  --
+  daily_limit : numeric(14,2)
+}
+entity payments {
+  * id : uuid <<PK>>
+  --
+  reference : text <<UK>>
+  wallet_id : uuid <<FK>>
+  agent_id : uuid <<FK, null>>
+  service_id : uuid <<FK>>
+  idempotency_key : text
+  request_hash : text
+  input_fields : jsonb
+  amount : numeric(14,2)
+  fee : numeric(14,2)
+  state : text
+  created_at : timestamptz
+  .. unique (wallet_id, idempotency_key) ..
+}
+entity payment_status_history {
+  * id : bigint <<PK>>
+  --
+  payment_id : uuid <<FK>>
+  from_state : text
+  to_state : text
+  event : text
+  actor : text
+  at : timestamptz
+}
+entity biller_requests {
+  * id : bigint <<PK>>
+  --
+  payment_id : uuid <<FK>>
+  kind : text
+  request : jsonb
+  response : jsonb
+  at : timestamptz
+}
+entity refund_requests {
+  * id : uuid <<PK>>
+  --
+  payment_id : uuid <<FK>>
+  decided_by : uuid <<FK, null>>
+  status : text
+  reason : text
+}
+entity notifications {
+  * id : uuid <<PK>>
+  --
+  payment_id : uuid <<FK>>
+  channel : text
+  body : text
+  attempts : int
+  status : text
+  last_error : text
+}
+entity reconciliation_reports {
+  * id : uuid <<PK>>
+  --
+  biller_id : uuid <<FK>>
+  business_date : date
+}
+entity reconciliation_differences {
+  * id : uuid <<PK>>
+  --
+  report_id : uuid <<FK>>
+  payment_id : uuid <<FK, null>>
+  biller_reference : text
+  kind : text
+  biller_amount : numeric(14,2)
+}
+entity audit_logs {
+  * id : bigint <<PK>>
+  --
+  actor_id : uuid <<FK, null for system>>
+  action : text
+  reason : text
+  entity_id : uuid
+  before : jsonb
+  after : jsonb
+  at : timestamptz
+}
+
+users ||--|| wallets
+wallets |o--o{ ledger_entries
+ledger_transactions ||--|{ ledger_entries
+payments |o--o{ ledger_transactions
+wallets ||--o{ payments
+users |o--o{ payments
+billers ||--|{ biller_services
+billers ||--o{ promotions
+fee_rules ||--o{ biller_services
+biller_services ||--o{ payments
+payments ||--|{ payment_status_history
+payments ||--o{ biller_requests
+payments ||--o{ refund_requests
+payments ||--o{ notifications
+users |o--o{ refund_requests
+users |o--o{ audit_logs
+billers ||--o{ reconciliation_reports
+reconciliation_reports ||--o{ reconciliation_differences
+payments |o--o{ reconciliation_differences
+limit_rules ||..o{ users
+@enduml

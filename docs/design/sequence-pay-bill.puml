@@ -1,0 +1,76 @@
+@startuml sequence-pay-bill
+title PayLink - Pay a Bill
+autonumber
+actor "Customer / Agent" as C
+participant "API" as API
+participant "Payment\nProcessing" as P
+participant "Fees" as F
+participant "Fraud\nChecks" as FR
+participant "Wallet &\nLedger" as W
+participant "Biller\nAdapter" as A
+participant "Biller" as B
+participant "Notifications" as N
+
+== Inquiry ==
+C -> API : inquire(service, meterNumber)
+API -> P : inquire
+P -> A : inquire
+A -> B : bill inquiry
+B --> A : amount due
+A --> P : Bill
+P -> F : calculate(service, amount)
+F --> P : fee
+P --> C : amount, fee, total
+
+== Payment ==
+C -> API : pay(service, fields, amount, Idempotency-Key)
+API -> P : pay
+alt key already used with the same request
+  P --> C : original result (no new charge)
+else key used with a different request
+  P --> C : 422 IDEMPOTENCY_KEY_REUSED
+else new key
+  P -> P : create payment (INITIATED)
+  P -> FR : check(account, amount)
+  alt a fraud rule fails
+    FR --> P : reason
+    P --> C : REJECTED + reason
+  else checks pass
+    P -> W : hold(total) [lock wallet, one DB transaction]
+    alt insufficient funds
+      W --> P : refused
+      P --> C : REJECTED (INSUFFICIENT_FUNDS)
+    else funds held
+      P -> P : FUNDS_HELD, then SENT_TO_BILLER
+      P -> A : pay(reference, amount)
+      A -> B : payment (timeout 10 s)
+      alt biller confirms
+        B --> A : paid
+        A --> P : CONFIRMED
+        P -> W : charge hold, credit biller payable and fee income
+        opt agent payment
+          P -> W : credit agent commission (40% of fee)
+        end
+        P -> P : COMPLETED
+        P ->> N : PaymentCompleted
+        P --> C : receipt
+      else biller refuses
+        B --> A : error code
+        A --> P : REFUSED(reason)
+        ref over P, W, N : see "Refund a Failed Payment"
+        P --> C : REFUNDED + reason
+      else no answer in 10 s
+        A --> P : NO_ANSWER
+        P -> P : UNKNOWN (money stays held,\nre-query at 1, 5, 15 min)
+        P ->> N : PaymentProcessing
+        P --> C : 202 PROCESSING
+      else TopUpNet replies "accepted"
+        B --> A : accepted
+        A --> P : PENDING
+        P --> C : 202 PROCESSING
+        note over P, B : stays SENT_TO_BILLER until the signed callback\n(30 min, then UNKNOWN)
+      end
+    end
+  end
+end
+@enduml

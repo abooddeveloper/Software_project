@@ -1,0 +1,20 @@
+@startuml payment-state
+title PayLink - Payment State Diagram
+hide empty description
+
+[*] --> Initiated
+Initiated --> FundsHeld : checks pass and enough funds
+Initiated --> Rejected : check fails or insufficient funds
+FundsHeld --> SentToBiller : request sent
+SentToBiller --> Completed : biller confirms
+SentToBiller --> Failed : biller refuses
+SentToBiller --> Unknown : timeout
+Unknown --> Completed : callback / retry /\nsettlement file confirms
+Unknown --> Failed : biller refuses, or\nreconciliation finds no payment
+Failed --> Refunded : hold released
+Completed --> Refunded : support approves\nrefund request (FR-27)
+
+Rejected --> [*]
+Refunded --> [*]
+Completed --> [*]
+@enduml

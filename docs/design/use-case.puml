@@ -1,0 +1,78 @@
+@startuml use-case
+title PayLink - Use Case Diagram
+left to right direction
+
+actor Customer
+actor Agent
+actor Admin
+actor "Support Employee" as Support
+actor "Scheduler" as Timer <<system>>
+actor "Biller\n(ElectroCo, AquaCo, TopUpNet)" as Biller <<external>>
+actor "SMS / Push Provider" as Msg <<external>>
+
+rectangle PayLink {
+  usecase "Register" as UC1
+  usecase "Log in" as UC2
+  usecase "Request verification" as UC3
+  usecase "View balance and history" as UC4
+  usecase "Top up wallet" as UC5
+  usecase "Browse billers" as UC6
+  usecase "Inquire bill" as UC7
+  usecase "Pay bill" as UC8
+  usecase "Request refund" as UC9
+  usecase "Check fraud rules" as UC10
+  usecase "Calculate fee" as UC11
+  usecase "Send notification" as UC12
+  usecase "Refund failed payment" as UC13
+  usecase "Handle biller callback" as UC14
+  usecase "Re-query unknown payment" as UC15
+  usecase "Reconcile settlement file" as UC16
+  usecase "Manage billers and services" as UC17
+  usecase "Change fees, limits, promotions" as UC18
+  usecase "View daily totals" as UC19
+  usecase "Search payment history" as UC20
+  usecase "Block / unblock account" as UC21
+  usecase "Approve verification" as UC22
+  usecase "Approve / reject refund" as UC23
+  usecase "Review differences" as UC24
+}
+
+Customer --> UC1
+Customer --> UC2
+Customer --> UC3
+Customer --> UC4
+Customer --> UC5
+Customer --> UC6
+Customer --> UC7
+Customer --> UC8
+Customer --> UC9
+Agent --> UC2
+Agent --> UC4
+Agent --> UC5
+Agent --> UC6
+Agent --> UC7
+Agent --> UC8
+Admin --> UC17
+Admin --> UC18
+Admin --> UC19
+Support --> UC20
+Support --> UC21
+Support --> UC22
+Support --> UC23
+Support --> UC24
+Timer --> UC15
+Timer --> UC16
+
+UC7 ..> UC11 : <<include>>
+UC8 ..> UC11 : <<include>>
+UC8 ..> UC10 : <<include>>
+UC8 ..> UC12 : <<include>>
+UC13 ..> UC8 : <<extend>>\n[biller refuses]
+
+UC7 --> Biller
+UC8 --> Biller
+Biller --> UC14
+UC15 --> Biller
+Biller --> UC16 : settlement file
+UC12 --> Msg
+@enduml

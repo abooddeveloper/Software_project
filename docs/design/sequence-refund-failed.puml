@@ -1,0 +1,36 @@
+@startuml sequence-refund-failed
+title PayLink - Refund a Failed Payment
+autonumber
+participant "Biller" as B
+participant "Biller\nAdapter" as A
+participant "Payment\nProcessing" as P
+participant "Wallet &\nLedger" as W
+database "Audit Log" as L
+participant "Notifications" as N
+participant "SMS / Push\nProvider" as S
+actor "Customer" as C
+
+note over P : payment is SENT_TO_BILLER or UNKNOWN,\ntotal is held
+B --> A : refusal (answer, callback or re-query)
+A --> P : REFUSED(mapped reason)
+P -> P : FAILED
+P -> W : release hold (HELD to AVAILABLE)
+activate W
+W -> W : write RELEASE ledger entries
+W -> L : who, when, why
+W --> P : released
+deactivate W
+P -> P : REFUNDED
+P ->> N : PaymentFailed(reference, reason)
+loop first attempt + up to 3 retries, until delivered
+  N -> S : send SMS
+  S --> N : ok / error
+end
+alt delivered
+  S -> C : reason, money returned
+else every attempt failed
+  N -> N : mark UNDELIVERED\n(payment stays REFUNDED)
+end
+N -> S : send push
+S -> C : push message
+@enduml
