@@ -13,6 +13,7 @@ COPY tsconfig.json ./
 COPY prisma.config.ts ./
 COPY prisma ./prisma
 COPY src ./src
+COPY web ./web
 
 RUN npm run build
 

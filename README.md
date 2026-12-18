@@ -69,6 +69,19 @@ Switch a mock's failure mode at runtime with `curl -X POST localhost:4002/__admi
 
 Other modules use the `BILLER_GATEWAY` and `BILLER_CALLBACK_STREAM` tokens (`src/shared/interfaces/biller-gateway.interface.ts`). To add a biller, write a new `BillerAdapter` in `src/modules/biller-integration/infrastructure/adapters/` and add it to the `ADAPTERS` list in `biller-integration.module.ts`.
 
+## Web client
+
+The client is a no-build web app in `web/` (plain HTML, CSS and ES modules) served by the API at `/app`.
+
+After `docker compose up --build`, open http://localhost:3000/app. Sign in with a seeded demo account (`npm run db:seed` with `DEV_SEED_PASSWORD`): customer `01012340001`, agent `01012340002`, admin `01012340003`, support `01012340004`.
+
+- Customers: wallet balance (available and held), card top-up, recent activity, bill payment (biller, service, inquiry, confirm, receipt that refreshes while the biller is processing), payment history and notifications.
+- Agents: the same payment flow with an optional walk-in customer phone and commission on the receipt, cash top-up for a customer and funding their own float.
+- Support: find a payment with its status history, refund, search by status or biller, block or unblock an account.
+- Admins: enable or disable billers, edit fee rules and business settings, daily totals.
+
+Amounts are shown exactly as the API returns them; the client never does money arithmetic. Each top-up or payment submission uses one idempotency key, reused if the same submit is retried after a network error.
+
 ## Architecture
 
 Feature modules are under `src/modules/` (`auth`, `accounts`, `wallet`, `ledger`) and use presentation, application, domain, and infrastructure layers. Cross-cutting Nest infrastructure is under `src/shared/`. Shared integration contracts and ownership diagrams are in [`docs/design/contracts/`](docs/design/contracts/README.md).

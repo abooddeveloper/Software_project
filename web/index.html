@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>PayLink</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="bar" id="bar" hidden>
+      <span class="brand">PayLink</span>
+      <nav id="nav" aria-label="Main"></nav>
+      <span class="who" id="who"></span>
+      <button type="button" class="link" id="signout">Sign out</button>
+    </header>
+    <main id="main" tabindex="-1"></main>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
