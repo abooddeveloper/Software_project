@@ -123,6 +123,13 @@ export interface RefundCompletedPaymentCommand {
 }
 export type RefundPaymentInput = RefundCompletedPaymentCommand;
 
+/** Moves an agent's commission for a completed payment from commission payable to the agent wallet. */
+export interface CreditAgentCommissionCommand {
+  agentUserId: string;
+  paymentReference: string;
+  amount: MoneyDto;
+}
+
 export interface WalletOperationResult {
   walletId: string;
   paymentReference: string;
@@ -170,6 +177,9 @@ export interface WalletService {
   releaseHold(command: ReleaseHoldCommand): Promise<WalletOperationResult>;
   refundCompletedPayment(command: RefundCompletedPaymentCommand): Promise<WalletOperationResult>;
   fundAgentWallet(command: FundAgentWalletCommand): Promise<AgentWalletFundingResult>;
+  creditAgentCommission(
+    command: CreditAgentCommissionCommand,
+  ): Promise<{ ledgerTransactionId: string }>;
 }
 
 /** Payment owns payment state: call capture only after COMPLETED, release only after

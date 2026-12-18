@@ -42,6 +42,7 @@ import type {
   WalletOperationResult,
   WalletFinancialEvent,
   FundAgentWalletCommand,
+  CreditAgentCommissionCommand,
   AgentWalletFundingResult,
 } from '../../../shared/interfaces/wallet-public-service.interface.js';
 import { WalletEventBus } from './wallet-event-bus.service.js';
@@ -526,6 +527,68 @@ export class WalletService implements WalletServiceContract {
       held: balances.held,
       createdAt: posted.postedAt,
     };
+  }
+
+  /** US-16 AC2: credit the agent's commission as an AGENT_COMMISSION ledger posting. */
+  async creditAgentCommission(
+    command: CreditAgentCommissionCommand,
+  ): Promise<{ ledgerTransactionId: string }> {
+    const amount = this.parseAmount(command.amount?.amount);
+    this.assertCurrency(command.amount?.currency);
+    const paymentReference = this.parseReference(command.paymentReference, 'payment reference');
+    const accounts = await this.getLedgerAccountsForUser(command.agentUserId);
+    if (accounts.role !== UserRole.AGENT) {
+      throw new ForbiddenException({
+        code: 'AGENT_WALLET_REQUIRED',
+        message: 'Commission can only be credited to an agent wallet',
+      });
+    }
+    const payableAccountId = await this.ledger.getSystemLedgerAccountId(
+      LedgerAccountCategory.AGENT_COMMISSION_PAYABLE,
+      'PAYLINK',
+    );
+    const businessReference = `COMMISSION:${paymentReference}`;
+    const posted = await this.prisma.$transaction(async (tx) => {
+      const result = await this.ledger.postInTransaction(tx, {
+        type: LedgerTransactionType.AGENT_COMMISSION,
+        businessReference,
+        idempotencyKey: businessReference,
+        description: `Agent commission for ${paymentReference}`,
+        actorUserId: command.agentUserId,
+        metadata: { paymentReference, walletId: accounts.walletId },
+        entries: [
+          {
+            accountId: payableAccountId,
+            category: LedgerAccountCategory.AGENT_COMMISSION_PAYABLE,
+            side: LedgerSide.DEBIT,
+            amount: { amount: amount.toFixed(2), currency: 'EGP' },
+          },
+          {
+            accountId: accounts.availableAccountId,
+            category: LedgerAccountCategory.AGENT_AVAILABLE,
+            ownerId: command.agentUserId,
+            side: LedgerSide.CREDIT,
+            amount: { amount: amount.toFixed(2), currency: 'EGP' },
+          },
+        ],
+      });
+      await tx.auditLog.create({
+        data: {
+          actorUserId: command.agentUserId,
+          action: 'AGENT_COMMISSION_CREDITED',
+          entityType: 'WALLET',
+          entityId: accounts.walletId,
+          reason: 'Commission for a completed agent payment',
+          after: {
+            paymentReference,
+            amount: amount.toFixed(2),
+            ledgerTransactionId: result.transactionId,
+          },
+        },
+      });
+      return result;
+    });
+    return { ledgerTransactionId: posted.transactionId };
   }
 
   async holdFunds(command: HoldFundsCommand): Promise<WalletOperationResult> {
