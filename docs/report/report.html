@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PayLink — Final Report</title>
+<style>
+  @page { size: A4; margin: 18mm 17mm 18mm 17mm; }
+  :root { --ink: #14261d; --green: #1d5c45; --muted: #55635b; --rule: #cfd8d2; --tint: #eef3ef; }
+  * { box-sizing: border-box; }
+  body { font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif; color: var(--ink); font-size: 10.6pt; line-height: 1.45; margin: 0; }
+  h1 { font-size: 20pt; color: var(--green); margin: 0 0 6pt; }
+  h2 { font-size: 14pt; color: var(--green); border-bottom: 1.5pt solid var(--green); padding-bottom: 3pt; margin: 18pt 0 8pt; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 12pt 0 4pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  ul { margin: 0 0 6pt 16pt; padding: 0; }
+  li { margin-bottom: 2pt; }
+  code { font-family: "JetBrains Mono", Consolas, "Courier New", monospace; font-size: 9pt; background: var(--tint); padding: 0 2pt; border-radius: 2pt; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 10pt; font-size: 9.3pt; break-inside: auto; }
+  th { background: var(--green); color: #fff; text-align: left; padding: 4pt 5pt; font-weight: 600; }
+  td { border-bottom: 0.6pt solid var(--rule); padding: 3.5pt 5pt; vertical-align: top; }
+  tr { break-inside: avoid; }
+  .no { color: #a1361f; font-weight: 700; }
+  .yes { color: var(--green); font-weight: 700; }
+  .cover { height: 255mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; }
+  .cover .band { background: var(--green); color: #fff; padding: 28pt 26pt; border-radius: 4pt; }
+  .cover .band h1 { color: #fff; font-size: 30pt; margin-bottom: 4pt; }
+  .cover .band p { font-size: 13pt; opacity: .92; }
+  .facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8pt; margin: 14pt 0; }
+  .fact { border: 1pt solid var(--rule); border-radius: 4pt; padding: 8pt; }
+  .fact b { display: block; font-size: 17pt; color: var(--green); }
+  .fact span { font-size: 8.6pt; color: var(--muted); }
+  .meta td { border: none; padding: 2pt 6pt 2pt 0; font-size: 10pt; }
+  .page-break { break-before: page; }
+  .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 8pt; }
+  .shots figure { margin: 0; border: 1pt solid var(--rule); border-radius: 3pt; overflow: hidden; break-inside: avoid; }
+  .shots img { width: 100%; display: block; }
+  figcaption { font-size: 8.6pt; color: var(--muted); padding: 3pt 5pt; }
+  .note { background: var(--tint); border-left: 3pt solid var(--green); padding: 6pt 8pt; margin: 6pt 0 10pt; font-size: 9.8pt; }
+  svg text { font-family: inherit; }
+  .toc li { margin-bottom: 1pt; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div>
+    <div class="band">
+      <h1>PayLink</h1>
+      <p>Bill-payment and wallet backend — Final report</p>
+    </div>
+    <div class="facts">
+      <div class="fact"><b>10</b><span>feature modules in a NestJS modular monolith</span></div>
+      <div class="fact"><b>37</b><span>REST endpoints documented with OpenAPI</span></div>
+      <div class="fact"><b>281</b><span>automated tests, 82.5% line coverage on domain/application code</span></div>
+      <div class="fact"><b>21</b><span>PostgreSQL tables in 8 migrations</span></div>
+    </div>
+    <table class="meta">
+      <tr><td><b>Repository</b></td><td><code>github.com/abooddeveloper/Software_project</code></td></tr>
+      <tr><td><b>Graded versions</b></td><td>tags <code>phase-1</code> and <code>final</code></td></tr>
+      <tr><td><b>Run it</b></td><td><code>cp .env.example .env</code> then <code>docker compose up --build</code> → API <code>http://localhost:3000/api/v1</code>, Swagger <code>/api/v1/docs</code>, web client <code>/app</code></td></tr>
+      <tr><td><b>Date</b></td><td>18 December 2026</td></tr>
+    </table>
+  </div>
+  <div>
+    <h3>Contents</h3>
+    <ol class="toc">
+      <li>Summary and scope delivered</li>
+      <li>Architecture</li>
+      <li>Payment life cycle and money handling</li>
+      <li>Design patterns and folder mapping</li>
+      <li>Data model and API</li>
+      <li>Testing, TDD and the eight hard cases</li>
+      <li>Non-functional requirements: measured results</li>
+      <li>Performance, availability and modifiability analysis</li>
+      <li>Architecture evolution: ElectroCo API v2</li>
+      <li>DevOps: CI/CD, Docker and local deployment with rollback</li>
+      <li>Deployment comparison</li>
+      <li>Architecture decision records</li>
+      <li>Web client</li>
+      <li>Use of AI and the prompt log</li>
+      <li>Known limitations and next steps</li>
+    </ol>
+  </div>
+</section>
+
+<h2>1. Summary and scope delivered</h2>
+<p>PayLink lets people in Egypt pay electricity, water and mobile bills from a digital wallet, in an app or through an agent's shop. The hard part is paying <em>correctly</em>: never charging twice, never charging for a bill the biller did not receive, never letting a wallet go negative, holding money while a biller's answer is unknown, and tracing every piaster. Phase 1 delivered the requirements pack (32 user stories, 9 measurable NFRs, 25 decisions), the UML design and the DevOps foundation. This report covers the final phase.</p>
+<table>
+  <tr><th style="width:30%">Requirement area</th><th>What was delivered</th></tr>
+  <tr><td>Accounts and Wallet</td><td>Phone + password registration and JWT login (argon2id hashes), roles CUSTOMER / AGENT / SUPPORT / ADMIN, block and unblock with audit, card and agent-cash top-ups, holds, captures, releases and support-approved refunds.</td></tr>
+  <tr><td>Ledger</td><td>Double-entry ledger in PostgreSQL. Balances are derived from immutable entries; database triggers reject unbalanced postings, negative wallet balances and any update or delete of posted rows.</td></tr>
+  <tr><td>Biller Catalog</td><td>Billers, services and their input fields; admins add, edit and disable them (audited before/after values).</td></tr>
+  <tr><td>Fees and Commissions</td><td>Fixed, percentage-with-minimum and tiered fees, zero-fee promotions, 40% agent commission. All values stored in the database and editable at runtime.</td></tr>
+  <tr><td>Payment Processing</td><td>Inquiry, idempotent payments, the full life cycle of section 3.4, UNKNOWN with 1/5/15-minute re-queries, TopUpNet callbacks, refunds, support search, admin daily totals.</td></tr>
+  <tr><td>Biller Integration</td><td>One adapter per biller (REST JSON, SOAP-style XML, asynchronous callbacks), timeouts, HMAC-signed callbacks with de-duplication, three mock billers in their own containers with failure modes.</td></tr>
+  <tr><td>Notifications</td><td>Event-driven SMS and push from database templates, 3 retries then UNDELIVERED.</td></tr>
+  <tr><td>Fraud Checks</td><td>Blocked account, velocity block, amount range, daily limit (Africa/Cairo day) and velocity rules as a chain.</td></tr>
+  <tr><td>Reconciliation</td><td>Settlement CSV comparison that settles UNKNOWN payments and records differences for support.</td></tr>
+  <tr><td>Client</td><td>The team switched the client from a mobile app to a <b>web client</b> served at <code>/app</code> (customer, agent, support and admin views).</td></tr>
+</table>
+<p>All "Must" user stories are implemented. NetCo (US-20) stays out of scope as decided in Phase 1 (Q-24).</p>
+
+<h2 class="page-break">2. Architecture</h2>
+<p>PayLink is a <b>modular monolith</b> on NestJS 11, TypeScript, Prisma 6 and PostgreSQL 16 (ADR 0001). Each feature module has presentation, application, domain and infrastructure layers and owns its tables. Modules talk only through provider tokens and shared contracts in <code>src/shared/interfaces/</code>, never through another module's Prisma models.</p>
+<svg viewBox="0 0 640 300" width="100%" role="img" aria-label="Module dependency diagram">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1d5c45"/></marker></defs>
+  <g font-size="11" text-anchor="middle">
+    <g fill="#eef3ef" stroke="#1d5c45" stroke-width="1.2">
+      <rect x="250" y="10" width="140" height="34" rx="5"/>
+      <rect x="40" y="100" width="130" height="34" rx="5"/>
+      <rect x="250" y="100" width="140" height="34" rx="5"/>
+      <rect x="470" y="100" width="140" height="34" rx="5"/>
+      <rect x="40" y="190" width="130" height="34" rx="5"/>
+      <rect x="250" y="190" width="140" height="34" rx="5"/>
+      <rect x="470" y="190" width="140" height="34" rx="5"/>
+      <rect x="250" y="260" width="140" height="34" rx="5"/>
+      <rect x="40" y="260" width="130" height="34" rx="5"/>
+      <rect x="470" y="260" width="140" height="34" rx="5"/>
+    </g>
+    <text x="320" y="31">REST API / Web client</text>
+    <text x="105" y="121">Biller Catalog + Fees</text>
+    <text x="320" y="121">Payment Processing</text>
+    <text x="540" y="121">Fraud Checks</text>
+    <text x="105" y="211">Biller Integration</text>
+    <text x="320" y="211">Wallet</text>
+    <text x="540" y="211">Notifications</text>
+    <text x="320" y="281">Ledger (PostgreSQL)</text>
+    <text x="105" y="281">Mock billers ×3</text>
+    <text x="540" y="281">Reconciliation</text>
+  </g>
+  <g stroke="#1d5c45" stroke-width="1.2" fill="none" marker-end="url(#a)">
+    <path d="M320 44 V98"/>
+    <path d="M250 117 H172"/>
+    <path d="M390 117 H468"/>
+    <path d="M300 134 L140 188"/>
+    <path d="M320 134 V188"/>
+    <path d="M320 224 V258"/>
+    <path d="M105 224 V258"/>
+  </g>
+  <g stroke="#a1361f" stroke-width="1.1" stroke-dasharray="4 3" fill="none" marker-end="url(#a)">
+    <path d="M370 134 L490 188"/>
+    <path d="M390 207 H468"/>
+    <path d="M370 134 L520 258"/>
+  </g>
+  <text x="560" y="160" font-size="9.5" fill="#a1361f">events</text>
+</svg>
+<p style="font-size:9pt;color:#55635b">Solid arrows: calls through injected contracts. Dashed: committed events (PaymentStatusChanged, wallet events, verified biller callbacks).</p>
+<ul>
+  <li><b>Payment Processing</b> calls Wallet only through <code>WALLET_SERVICE</code>, billers only through <code>BILLER_GATEWAY</code>, and fraud rules through <code>FRAUD_CHECK</code>.</li>
+  <li><b>Wallet</b> is the only writer to the <b>Ledger</b>; it never stores a balance column.</li>
+  <li><b>Notifications</b> and <b>Reconciliation</b> react to events and use <code>PAYMENT_RECONCILIATION_PORT</code>; they never read payment tables.</li>
+  <li>Business rules (fees, limits, commission, velocity, timeouts, retries) live in <code>fee_rules</code>, <code>promotions</code> and <code>business_settings</code> (ADR 0005).</li>
+</ul>
+
+<h2>3. Payment life cycle and money handling</h2>
+<svg viewBox="0 0 640 170" width="100%" role="img" aria-label="Payment state machine">
+  <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#14261d"/></marker></defs>
+  <g font-size="10" text-anchor="middle">
+    <g fill="#fff" stroke="#1d5c45" stroke-width="1.2">
+      <rect x="5" y="60" width="82" height="28" rx="14"/><rect x="120" y="60" width="90" height="28" rx="14"/>
+      <rect x="245" y="60" width="105" height="28" rx="14"/><rect x="400" y="10" width="95" height="28" rx="14"/>
+      <rect x="400" y="60" width="95" height="28" rx="14"/><rect x="400" y="115" width="95" height="28" rx="14"/>
+      <rect x="535" y="60" width="95" height="28" rx="14"/><rect x="5" y="125" width="82" height="28" rx="14"/>
+    </g>
+    <text x="46" y="78">INITIATED</text><text x="165" y="78">FUNDS_HELD</text><text x="297" y="78">SENT_TO_BILLER</text>
+    <text x="447" y="28">COMPLETED</text><text x="447" y="78">UNKNOWN</text><text x="447" y="133">FAILED</text>
+    <text x="582" y="78">REFUNDED</text><text x="46" y="143">REJECTED</text>
+  </g>
+  <g stroke="#14261d" stroke-width="1" fill="none" marker-end="url(#b)">
+    <path d="M87 74 H118"/><path d="M210 74 H243"/><path d="M350 68 L398 26"/><path d="M350 74 H398"/>
+    <path d="M350 80 L398 127"/><path d="M447 60 V40"/><path d="M447 88 V113"/><path d="M495 129 L545 90"/>
+    <path d="M495 22 L560 58"/><path d="M46 88 V123"/>
+  </g>
+  <g font-size="8.5" fill="#55635b">
+    <text x="92" y="68">hold ok</text><text x="214" y="68">send</text><text x="352" y="40">confirmed</text>
+    <text x="357" y="70">timeout</text><text x="345" y="112">refused</text><text x="452" y="50">re-query</text>
+    <text x="508" y="120">release</text><text x="512" y="32">support refund</text><text x="50" y="108">fraud / funds</text>
+  </g>
+</svg>
+<ul>
+  <li><b>Hold before calling the biller.</b> Amount + fee move from <i>available</i> to <i>held</i> in one ledger posting before any biller call (US-14). A confirmation captures the hold and splits it exactly into biller payable, PayLink fee revenue and agent commission.</li>
+  <li><b>Idempotency.</b> A payment is unique per (payer, idempotency key) and stores a hash of the request. The same key with the same request returns the original payment; the same key with a different request is refused with 422 (US-12). Wallet and ledger operations are keyed by the payment reference, so every step is safe to repeat.</li>
+  <li><b>Concurrency.</b> Wallet operations lock the account row; the ledger trigger refuses any posting that would make a wallet negative. Two simultaneous payments on 400.00 produce exactly one charge (HC-4).</li>
+  <li><b>UNKNOWN is never refunded automatically.</b> A timeout keeps the money held; the biller is re-queried at 1, 5 and 15 minutes, and then reconciliation decides.</li>
+  <li><b>Resumable pipeline.</b> The load test showed that a database timeout part-way could leave a payment stuck. Every step is now idempotent and a recovery job resumes payments idle for 2 minutes.</li>
+  <li><b>Audit.</b> Each transition writes a row to the append-only <code>payment_status_history</code>; each ledger posting writes an audit row in the same transaction.</li>
+</ul>
+
+<h2 class="page-break">4. Design patterns and folder mapping</h2>
+<table>
+  <tr><th style="width:17%">Pattern</th><th style="width:43%">Problem in PayLink and how it is applied</th><th>Where (main files)</th></tr>
+  <tr><td><b>Strategy</b></td><td>Each biller category has a different fee formula and admins change them at runtime. A <code>FeeStrategy</code> per rule kind is built from the rule stored in the database; callers never branch on categories.</td><td><code>src/modules/fees/domain/fee-calculator.ts</code> (Fixed, Percentage, Tiered strategies, <code>createFeeStrategy</code>); <code>application/fee.service.ts</code></td></tr>
+  <tr><td><b>State</b></td><td>A payment must move only along the table in section 3.4. One state object per status accepts its allowed events and refuses all others, so impossible states cannot be reached.</td><td><code>src/modules/payments/domain/payment-state.ts</code>; context: <code>application/payments.service.ts</code> (<code>transition()</code>)</td></tr>
+  <tr><td><b>Adapter</b></td><td>Billers speak REST JSON, SOAP-style XML and asynchronous callbacks. Each adapter maps its protocol to one normalized <code>BillerGateway</code> contract; a registry selects it by biller code.</td><td><code>src/modules/biller-integration/infrastructure/adapters/*.adapter.ts</code>, <code>application/biller-adapter.registry.ts</code>, <code>biller-gateway.service.ts</code></td></tr>
+  <tr><td><b>Chain of Responsibility</b></td><td>Fraud rules must run in a fixed order and stop at the first failure. Each rule is a class; the chain returns the first refusal (blocked, velocity block, velocity, amount range, daily limit).</td><td><code>src/modules/fraud/domain/fraud-chain.ts</code>, <code>domain/rules/*.rule.ts</code>, <code>application/fraud.service.ts</code></td></tr>
+  <tr><td><b>Observer</b></td><td>Notifications and reconciliation must react to payments without Payment Processing knowing them. Payments, Wallet and Biller Integration publish committed events; observers subscribe.</td><td><code>payments/application/payment-event-bus.service.ts</code>, <code>biller-integration/application/biller-callback-bus.service.ts</code>, <code>notifications/application/notification-observer.service.ts</code></td></tr>
+</table>
+<p>Supporting patterns: dependency injection with provider tokens, a repository-style Prisma service per module, Unit of Work (top-up row, ledger posting and audit row in one transaction), and a double-entry ledger. Full write-ups with class diagrams: <code>docs/architecture/design-patterns.md</code>.</p>
+
+<h2>5. Data model and API</h2>
+<p><b>21 tables</b> in 8 forward-only migrations: <code>users</code>, <code>wallets</code>, <code>ledger_accounts</code>, <code>ledger_transactions</code>, <code>ledger_entries</code>, <code>wallet_top_ups</code>, <code>wallet_holds</code>, <code>wallet_refunds</code>, <code>audit_logs</code>, <code>billers</code>, <code>biller_services</code>, <code>fee_rules</code>, <code>promotions</code>, <code>business_settings</code>, <code>payments</code>, <code>payment_status_history</code>, <code>biller_callbacks</code>, <code>notification_templates</code>, <code>notifications</code>, <code>reconciliation_reports</code>, <code>reconciliation_differences</code>. All money columns are <code>NUMERIC(14,2)</code>; code uses decimal strings with <code>decimal.js</code>, rounded half-up. Reference data (billers, fee rules, settings, system ledger accounts) is seeded by migrations so a fresh <code>docker compose up</code> is usable.</p>
+<table>
+  <tr><th style="width:22%">Area</th><th>Endpoints (prefix <code>/api/v1</code>)</th></tr>
+  <tr><td>Auth and accounts</td><td><code>POST /auth/register</code>, <code>POST /auth/login</code>, <code>GET /accounts/me</code>, <code>PATCH /accounts/:id/status</code></td></tr>
+  <tr><td>Wallet</td><td><code>GET /wallet</code>, <code>GET /wallet/transactions</code>, <code>POST /wallet/topups</code>, <code>POST /wallet/agent-funding</code></td></tr>
+  <tr><td>Catalog and fees</td><td><code>GET /billers</code>, <code>GET /billers/:id</code>, <code>GET /fees/quote</code></td></tr>
+  <tr><td>Payments</td><td><code>POST /payments/inquiry</code>, <code>POST /payments</code>, <code>GET /payments</code>, <code>GET /payments/:reference</code></td></tr>
+  <tr><td>Support</td><td><code>GET /support/payments</code>, <code>GET /support/payments/:reference</code>, <code>POST /support/payments/:reference/refund</code></td></tr>
+  <tr><td>Admin</td><td>billers and services (5), fee rules (2), promotions (3), settings (2), <code>GET /admin/reports/daily-totals</code>, reconciliation run and reports (3)</td></tr>
+  <tr><td>Other</td><td><code>GET /notifications</code>, <code>POST /biller-callbacks/topupnet</code> (HMAC), <code>GET /health</code></td></tr>
+</table>
+<p>Every error uses one envelope: <code>code</code>, <code>message</code>, <code>statusCode</code>, <code>details</code>, <code>timestamp</code>, <code>path</code>. Wallet, payment, support and admin routes use JWT, active-account and role guards.</p>
+
+<h2 class="page-break">6. Testing, TDD and the eight hard cases</h2>
+<p>281 Jest tests (unit and integration) plus the preserved <code>node:test</code> suite run in CI against a real PostgreSQL 16 service. PostgreSQL suites run in an isolated schema per run. CI fails if line coverage of application and domain code drops below 70% (currently <b>82.5%</b>).</p>
+<p><b>TDD commit history</b> (failing spec committed before the implementation) for: fee strategies (<code>test(fees) … (red)</code> → <code>feat(fees) … (green)</code>), the payment state machine, the biller adapters, the fraud rules and the ElectroCo v2 adapter.</p>
+<table>
+  <tr><th style="width:8%">Case</th><th style="width:34%">Scenario</th><th>Test</th></tr>
+  <tr><td>HC-1</td><td>Same payment sent twice</td><td><code>payments.postgres.integration.spec.ts</code>: one charge, original reference returned; different request with the same key → 422</td></tr>
+  <tr><td>HC-2</td><td>ElectroCo answers after 12 s</td><td>Same file: UNKNOWN with money held, re-query completes it; three unanswered re-queries keep it UNKNOWN</td></tr>
+  <tr><td>HC-3</td><td>AquaCo refuses with an error code</td><td>Same file (FAILED → REFUNDED, balance restored) and <code>aquaco.adapter.spec.ts</code> (error-code mapping)</td></tr>
+  <tr><td>HC-4</td><td>Two simultaneous payments, balance covers one</td><td>Same file: one COMPLETED, one REJECTED with INSUFFICIENT_FUNDS, available 47.50</td></tr>
+  <tr><td>HC-5</td><td>SMS provider down</td><td><code>notifications.service.spec.ts</code>: retries then UNDELIVERED</td></tr>
+  <tr><td>HC-6</td><td>TopUpNet callback sent twice</td><td>Payments spec (completes once) and <code>topupnet-callback.service.spec.ts</code> (duplicate stored once, not re-published)</td></tr>
+  <tr><td>HC-7</td><td>Settlement file lists a payment we have as Failed</td><td><code>reconciliation.service.spec.ts</code>: recorded as a difference for support, payment unchanged</td></tr>
+  <tr><td>HC-8</td><td>A new biller is added</td><td>Adapter registry tests and the ElectroCo v2 change (section 9): only the adapter, its spec, its mock and config changed</td></tr>
+</table>
+
+<h2>7. Non-functional requirements: measured results</h2>
+<p>Measured on 18 December 2026 on a 2-vCPU container (Node 22, PostgreSQL 16, mock billers as local processes). Scripts: <code>npm run load:payments</code>, <code>nfr:resilience</code>, <code>nfr:checks</code>, <code>nfr:startup</code>. Raw output: <code>docs/architecture/nfr-results.md</code>.</p>
+<table>
+  <tr><th style="width:9%">NFR</th><th style="width:30%">Target</th><th>Measured</th><th style="width:8%">Met</th></tr>
+  <tr><td>NFR-01</td><td>0 double charges, 0 negative balances</td><td>0 violations after all load runs; all 9,272 ledger transactions balanced; minimum available balance 0.00</td><td class="yes">Yes</td></tr>
+  <tr><td>NFR-02</td><td>100 payments/s for 60 s, &lt;1% errors, p95 ≤ 1 s</td><td>15 payments/s for 60 s: 900/900 completed, 0% errors, p50 116 ms, p95 183 ms. At 100/s the 5-connection database pool saturates (5.3% errors).</td><td class="no">No</td></tr>
+  <tr><td>NFR-03</td><td>≥ 99% of ElectroCo payments within 2 s while AquaCo fails</td><td>100% with AquaCo down (p95 120 ms) and 100% with AquaCo slow (p95 116 ms)</td><td class="yes">Yes</td></tr>
+  <tr><td>NFR-04</td><td>New biller / v2 change isolated</td><td>ElectroCo v2: 6 files, 0 outside the allowed set, 0 other tests changed</td><td class="yes">Yes</td></tr>
+  <tr><td>NFR-05</td><td>Every money movement audited</td><td>0 of 9,272 ledger transactions without an audit row</td><td class="yes">Yes</td></tr>
+  <tr><td>NFR-06</td><td>≥ 70% coverage, CI fails below</td><td>82.5% lines; threshold enforced in <code>jest.config.cjs</code></td><td class="yes">Yes</td></tr>
+  <tr><td>NFR-07</td><td>No floating point for money</td><td>All money columns <code>NUMERIC(14,2)</code>; decimal strings in code</td><td class="yes">Yes</td></tr>
+  <tr><td>NFR-08</td><td>Hashed passwords, no secrets, 401/403</td><td>argon2id; guards with 401/403 tests; secrets only in git-ignored <code>.env</code>. No secret scanning in CI yet.</td><td>Partial</td></tr>
+  <tr><td>NFR-09</td><td>One command, health 200 within 60 s</td><td>App start to first 200 in under 1 s; migrations on an empty database about 1.3 s; CI starts the full stack with <code>docker compose up --wait</code> on every push</td><td class="yes">Yes</td></tr>
+</table>
+
+<h2 class="page-break">8. Performance, availability and modifiability analysis</h2>
+<h3>Performance</h3>
+<p>Every payment serializes on the payer's account row, so different wallets proceed in parallel while one wallet can never be overdrawn. The current limit is the database: balances are computed from ledger entries on each hold, and Prisma's default pool of 5 connections is exhausted at about 20 payments/s on 2 vCPUs. To reach 100/s we would raise the pool size and CPU, keep a per-account running balance (posting version already exists) instead of summing entries, and move notification sending to a queue. These change infrastructure and one ledger query, not the module boundaries.</p>
+<h3>Availability</h3>
+<p>Each biller call has its own timeout; a slow or down biller turns its payments UNKNOWN with money held, while other billers keep working (NFR-03 measured at 100%). UNKNOWN payments are re-queried and finally settled by reconciliation; interrupted payments are resumed by a recovery job. Containers restart automatically and expose health checks; the deployment script rolls back to the previous image when a new one is unhealthy. The single PostgreSQL instance is the main single point of failure; a managed database with a standby (section 11) removes it.</p>
+<h3>Modifiability</h3>
+<p>A new biller is one adapter plus one line in the registry; fees, limits and promotions are data, changed by admins without a release; payment rules are isolated in the state machine and the fraud chain. The ElectroCo v2 change request confirmed this in practice (section 9).</p>
+
+<h2>9. Architecture evolution: ElectroCo API v2</h2>
+<p>ElectroCo v2 renamed its fields, moved amounts to piasters (integer, 1 EGP = 100 piasters) and required HMAC request signing with a timestamp. Only the ElectroCo adapter changed: exact EGP ↔ piaster conversion with <code>decimal.js</code>, signing of every request, and mapping of the v2 fields to the unchanged gateway contract. A 401 from ElectroCo is treated as "biller unavailable".</p>
+<table>
+  <tr><th>Changed file</th><th>Lines</th></tr>
+  <tr><td><code>src/modules/biller-integration/infrastructure/adapters/electroco.adapter.ts</code></td><td>100</td></tr>
+  <tr><td><code>src/modules/biller-integration/infrastructure/adapters/electroco.adapter.spec.ts</code></td><td>148</td></tr>
+  <tr><td><code>mock-billers/electroco/server.js</code></td><td>89</td></tr>
+  <tr><td><code>.env.example</code>, <code>docker-compose.yaml</code>, <code>src/shared/config/environment.validation.ts</code></td><td>5</td></tr>
+  <tr><td><b>Total: 6 files, 264 insertions, 78 deletions; 0 files in other modules; 0 other tests changed</b></td><td></td></tr>
+</table>
+<p class="note">Trade-off: one existing resilience test stubs an ElectroCo reply in the v1 shape. To keep "0 existing tests changed", the adapter also accepts v1 reply field names as a fallback. This is documented in <code>docs/architecture/electroco-v2-diff.md</code>.</p>
+
+<h2 class="page-break">10. DevOps: CI/CD, Docker and local deployment with rollback</h2>
+<ul>
+  <li><b>GitHub Actions</b> on every push and pull request: install → lint → Prettier check → build → tests with coverage against PostgreSQL 16 (both database suites) → coverage artifact.</li>
+  <li><b>Docker smoke test:</b> from a clean checkout, <code>cp .env.example .env</code> and <code>docker compose up --build --wait</code> start PostgreSQL, the app and the three mock billers, then <code>/api/v1/health</code> must return 200.</li>
+  <li><b>Local deployment on <code>main</code>:</b> <code>scripts/deploy-local.sh</code> builds an image tagged with the commit, starts it, waits for the health check and, if it fails, restarts the previously running image. On every push to <code>main</code> the CI job deploys the previous commit as a baseline, deploys the new commit, then runs a rollback drill (a deployment with a failing health check must leave the previous version running and healthy).</li>
+  <li><b>Images:</b> the app image applies migrations on start; each mock biller has its own Dockerfile and health check.</li>
+  <li><b>Workflow:</b> one branch and pull request per feature, merged into <code>main</code> only with a green pipeline (16 pull requests in the final phase).</li>
+</ul>
+
+<h2>11. Deployment comparison</h2>
+<table>
+  <tr><th style="width:17%">Criterion</th><th>Local docker compose</th><th>AWS ECS Fargate + RDS</th><th>Azure Container Apps + Azure Database for PostgreSQL</th></tr>
+  <tr><td>Setup effort</td><td>Very low (two commands)</td><td>High: VPC, load balancer, ECR, task definitions, IAM, RDS</td><td>Medium: container apps environment, registry, flexible server</td></tr>
+  <tr><td>Rough cost / month</td><td>~$0</td><td>~$70–140 (Fargate, ALB, RDS micro; ~2× DB for Multi-AZ)</td><td>Lower baseline; consumption billing plus a burstable database</td></tr>
+  <tr><td>Scaling</td><td>Manual, one machine</td><td>Auto scaling on CPU/requests, read replicas</td><td>Scale rules on HTTP/CPU, scale to zero for mocks</td></tr>
+  <tr><td>Database and backups</td><td>Docker volume, manual <code>pg_dump</code></td><td>Automated backups, point-in-time recovery, Multi-AZ</td><td>Automated backups, point-in-time recovery, zone-redundant HA option</td></tr>
+  <tr><td>Secrets</td><td>Git-ignored <code>.env</code></td><td>Secrets Manager / SSM</td><td>Container Apps secrets / Key Vault</td></tr>
+</table>
+<p><b>Recommendation:</b> keep local docker compose for development, CI and the demo; host on Azure Container Apps with Azure Database for PostgreSQL for the least setup and lowest baseline cost with managed backups; AWS ECS + RDS Multi-AZ if PayLink became a real product. No application code changes are needed for either cloud option. Full comparison: <code>docs/deployment/deployment-comparison.md</code>. Cost figures are list-price estimates to check in each provider's calculator.</p>
+
+<h2 class="page-break">12. Architecture decision records</h2>
+<table>
+  <tr><th style="width:10%">ADR</th><th style="width:35%">Decision</th><th>Main reason</th></tr>
+  <tr><td>0001</td><td>NestJS modular monolith (replacing the Phase 1 Express 5 declaration); Jest, with the legacy <code>node:test</code> suite kept</td><td>Module boundaries, dependency injection and guards out of the box; one deployable unit for a student team</td></tr>
+  <tr><td>0002</td><td>Double-entry ledger in PostgreSQL with triggers</td><td>Balances can be recomputed and every piaster traced; the database enforces balance and immutability</td></tr>
+  <tr><td>0003</td><td>One adapter per biller behind a normalized gateway</td><td>New billers and protocol changes stay inside Biller Integration</td></tr>
+  <tr><td>0004</td><td>Event-driven notifications and reconciliation</td><td>Payment Processing does not depend on its consumers; a failing SMS provider never blocks a payment</td></tr>
+  <tr><td>0005</td><td>Business rules in the database</td><td>Admins change fees and limits without redeploying (FR-24)</td></tr>
+</table>
+
+<h2 class="page-break">13. Web client</h2>
+<p>The team changed the client from a mobile app to a web client. It is plain HTML, CSS and JavaScript with no build step, served by the backend at <code>/app</code>, and uses only the public REST API. Amounts are always the API's decimal strings. Customers see their wallet, top up, pay a bill in four steps (choose, details, review with fee and total, receipt with live status) and see their history and notifications; agents pay for walk-in customers and see their commission; support finds a payment with its status timeline, approves refunds and blocks accounts; admins manage billers, fee rules, settings and daily totals.</p>
+<div class="shots">
+  <figure><img src="images/customer-home-desk.png" alt="Wallet screen"><figcaption>Wallet: available and held balances, top-up and activity</figcaption></figure>
+  <figure><img src="images/p2-review.png" alt="Payment review"><figcaption>Review: ElectroCo bill 350.00 + fee 2.50 = 352.50</figcaption></figure>
+  <figure><img src="images/p3-receipt.png" alt="Receipt"><figcaption>Receipt with the PayLink reference</figcaption></figure>
+  <figure><img src="images/admin-admin-desk.png" alt="Admin screen"><figcaption>Admin: billers and runtime fee rules</figcaption></figure>
+</div>
+
+<h2>14. Use of AI and the prompt log</h2>
+<p>AI agents were used for review, implementation, tests and documentation. Every prompt that produced committed work is in <code>docs/prompt-log.md</code> (15 entries; paraphrased prompts are marked). Nothing was merged without passing the pipeline, and AI output was checked against the requirements. Examples of AI output we fixed or rejected:</p>
+<ul>
+  <li><b>Rejected:</b> fee values hard-coded in the strategies; we required them in the database (FR-24).</li>
+  <li><b>Fixed:</b> an automatic merge dropped a closing brace in the Prisma schema; caught by <code>prisma validate</code>.</li>
+  <li><b>Fixed:</b> the pattern documentation pointed at files that did not exist; corrected against the repository.</li>
+  <li><b>Fixed:</b> notifications used <code>SENT</code> where US-27 requires <code>DELIVERED</code>; renamed with a forward migration.</li>
+  <li><b>Fixed:</b> a test helper was compiled into the production build.</li>
+  <li><b>Fixed:</b> the load test showed AI-written payment code could leave payments stuck after a database timeout; the pipeline was made resumable.</li>
+</ul>
+
+<h2>15. Known limitations and next steps</h2>
+<ul>
+  <li><b>NFR-02 not met</b> on the 2-vCPU test machine (15 payments/s sustained). Next: larger connection pool and CPU, a running balance per ledger account, and a queue for notifications.</li>
+  <li>No secret-scanning step in CI yet (NFR-08 partly met).</li>
+  <li>The verification upgrade flow (US-03, "Should") is limited to the data model; there is no endpoint for support approval yet.</li>
+  <li>The agent self-funding endpoint is a simulation convenience; in production, agent float would come from a settlement process with approval.</li>
+  <li>Domain events are in-process; a durable outbox or broker would survive restarts.</li>
+  <li>Branch protection on <code>main</code> must be enabled by the repository owner.</li>
+</ul>
+</body>
+</html>
