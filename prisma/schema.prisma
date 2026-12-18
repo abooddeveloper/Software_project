@@ -375,3 +375,76 @@ model BusinessSetting {
 
   @@map("business_settings")
 }
+
+enum PaymentStatus {
+  INITIATED
+  FUNDS_HELD
+  SENT_TO_BILLER
+  COMPLETED
+  FAILED
+  UNKNOWN
+  REJECTED
+  REFUNDED
+}
+
+enum PaymentChannel {
+  APP
+  AGENT
+}
+
+/// Payment Processing module: one row per bill payment, idempotent per payer and key.
+model Payment {
+  id               String         @id @default(uuid()) @db.Uuid
+  reference        String         @unique(map: "payments_reference_key") @db.VarChar(40)
+  payerUserId      String         @map("payer_user_id") @db.Uuid
+  channel          PaymentChannel @default(APP)
+  customerPhone    String?        @map("customer_phone") @db.VarChar(20)
+  billerId         String         @map("biller_id") @db.Uuid
+  billerCode       String         @map("biller_code") @db.VarChar(40)
+  billerName       String         @map("biller_name") @db.VarChar(120)
+  serviceId        String         @map("service_id") @db.Uuid
+  serviceCode      String         @map("service_code") @db.VarChar(60)
+  fields           Json           @db.JsonB
+  amount           Decimal        @db.Decimal(14, 2)
+  fee              Decimal        @db.Decimal(14, 2)
+  total            Decimal        @db.Decimal(14, 2)
+  commission       Decimal        @default(0) @db.Decimal(14, 2)
+  promotionApplied Boolean        @default(false) @map("promotion_applied")
+  status           PaymentStatus  @default(INITIATED)
+  idempotencyKey   String         @map("idempotency_key") @db.VarChar(160)
+  requestHash      String         @map("request_hash") @db.Char(64)
+  billerReference  String?        @map("biller_reference") @db.VarChar(160)
+  failureCode      String?        @map("failure_code") @db.VarChar(80)
+  failureMessage   String?        @map("failure_message") @db.VarChar(500)
+  unknownSince     DateTime?      @map("unknown_since") @db.Timestamptz(6)
+  requeryCount     Int            @default(0) @map("requery_count")
+  nextRequeryAt    DateTime?      @map("next_requery_at") @db.Timestamptz(6)
+  callbackDeadline DateTime?      @map("callback_deadline") @db.Timestamptz(6)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  history PaymentStatusHistory[]
+
+  @@unique([payerUserId, idempotencyKey], map: "payments_payer_idempotency_key")
+  @@index([payerUserId, createdAt], map: "payments_payer_created_at_idx")
+  @@index([status, nextRequeryAt], map: "payments_status_requery_idx")
+  @@index([billerCode, createdAt], map: "payments_biller_created_at_idx")
+  @@map("payments")
+}
+
+/// Every state transition: old state, new state, event, time and actor (US-13 AC4).
+model PaymentStatusHistory {
+  id         BigInt         @id @default(autoincrement())
+  paymentId  String         @map("payment_id") @db.Uuid
+  fromStatus PaymentStatus? @map("from_status")
+  toStatus   PaymentStatus  @map("to_status")
+  event      String         @db.VarChar(60)
+  actor      String         @db.VarChar(80)
+  note       String?        @db.VarChar(500)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([paymentId, createdAt], map: "payment_status_history_payment_idx")
+  @@map("payment_status_history")
+}
