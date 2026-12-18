@@ -12,6 +12,17 @@ const environmentSchema = Joi.object({
     otherwise: Joi.string().min(32).default('local-development-secret-change-before-deploy'),
   }),
   JWT_ACCESS_TTL: Joi.string().default('15m'),
+  ELECTROCO_URL: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .default('http://localhost:4001'),
+  AQUACO_URL: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .default('http://localhost:4002'),
+  TOPUPNET_URL: Joi.string()
+    .uri({ scheme: ['http', 'https'] })
+    .default('http://localhost:4003'),
+  TOPUPNET_CALLBACK_SECRET: Joi.string().min(16).default('dev-topupnet-callback-secret'),
+  BILLER_TIMEOUT_MS: Joi.number().integer().min(1).optional(),
 }).unknown(true);
 
 export function validateEnvironment(environment: Record<string, unknown>): Record<string, unknown> {
