@@ -14,7 +14,9 @@
     "format": "prettier --write \"src/server.ts\" \"src/app.module.ts\" \"src/modules/**/*.ts\" \"src/shared/**/*.ts\" \"*.json\" \"*.mjs\" \"*.cjs\" prisma.config.ts prisma/seed.mjs README.md",
     "format:check": "prettier --check \"src/server.ts\" \"src/app.module.ts\" \"src/modules/**/*.ts\" \"src/shared/**/*.ts\" \"*.json\" \"*.mjs\" \"*.cjs\" prisma.config.ts prisma/seed.mjs README.md",
     "prisma:generate": "prisma generate --schema prisma/schema.prisma",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "test:coverage": "jest --runInBand --coverage && npm run test:legacy",
+    "pretest:coverage": "npm run build"
   },
   "keywords": [],
   "author": "",
