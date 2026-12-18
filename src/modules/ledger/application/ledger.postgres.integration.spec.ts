@@ -163,6 +163,7 @@ postgresDescribe('PostgreSQL Ledger integration', () => {
       businessReference,
       idempotencyKey,
       description: 'PostgreSQL ledger integration posting',
+      actorUserId: fx.userId,
       entries: [
         {
           accountId: debitAccountId,
@@ -215,7 +216,11 @@ postgresDescribe('PostgreSQL Ledger integration', () => {
     await expect(
       ledger.post(posting(fx, 'IT:negative', 'IT:negative:key', '-1.00')),
     ).rejects.toThrow('Amount must be a positive EGP decimal string');
-    expect(await db.ledgerTransaction.count()).toBe(0);
+    expect(
+      await db.ledgerTransaction.count({
+        where: { businessReference: { in: ['IT:unbalanced', 'IT:negative'] } },
+      }),
+    ).toBe(0);
   });
 
   it('rejects duplicate business references and accepts an exact idempotent replay', async () => {
@@ -227,7 +232,27 @@ postgresDescribe('PostgreSQL Ledger integration', () => {
     ).rejects.toBeInstanceOf(ConflictException);
     const replay = await ledger.post(command);
     expect(replay.transactionId).toBe(first.transactionId);
-    expect(await db.ledgerTransaction.count()).toBe(1);
+    expect(await db.ledgerTransaction.count({ where: { businessReference: 'IT:duplicate' } })).toBe(
+      1,
+    );
+  });
+
+  it('paginates wallet history without repeating or skipping rows', async () => {
+    const fx = await fixture();
+    for (let index = 0; index < 5; index += 1) {
+      await ledger.post(posting(fx, `IT:page:${index}`, `IT:page:${index}:key`, '1.00'));
+    }
+    for (const sort of ['asc', 'desc'] as const) {
+      const seen: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await ledger.getWalletHistory(fx.walletId, { limit: 2, sort, cursor });
+        seen.push(...page.items.map((item) => item.transactionId));
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      expect(seen).toHaveLength(5);
+      expect(new Set(seen).size).toBe(5);
+    }
   });
 
   it('calculates available and held balances from committed entries', async () => {
@@ -273,6 +298,7 @@ postgresDescribe('PostgreSQL Ledger integration', () => {
       businessReference: 'IT:capture',
       idempotencyKey: 'IT:capture:key',
       description: 'Capture test payment',
+      actorUserId: fx.userId,
       entries: [
         {
           accountId: fx.heldId,
