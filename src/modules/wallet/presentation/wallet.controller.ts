@@ -82,7 +82,9 @@ export class WalletController {
   @ApiOperation({
     summary: 'Fund the authenticated agent wallet through the simulated system funding source',
   })
-  @ApiCreatedResponse({ description: 'Agent wallet funded with an auditable balanced ledger posting' })
+  @ApiCreatedResponse({
+    description: 'Agent wallet funded with an auditable balanced ledger posting',
+  })
   fundAgentWallet(@CurrentUser() user: AuthenticatedUser, @Body() body: AgentWalletFundingDto) {
     return this.wallet.fundAgentWallet({
       actorUserId: user.userId,

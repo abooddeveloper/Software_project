@@ -10,4 +10,10 @@ module.exports = {
   testEnvironment: 'node',
   moduleFileExtensions: ['ts', 'js', 'json'],
   clearMocks: true,
+  collectCoverageFrom: [
+    'src/modules/**/{application,domain}/**/*.ts',
+    '!src/**/*.spec.ts',
+    '!src/**/index.ts',
+  ],
+  coverageReporters: ['text-summary', 'text', 'lcov'],
 };

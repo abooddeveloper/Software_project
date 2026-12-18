@@ -12,7 +12,8 @@ export class AuthController {
   @Post('register')
   @ApiOperation({ summary: 'Register a customer and atomically provision wallet ledger accounts' })
   @ApiResponse({ status: 201, description: 'Customer account and wallet created' })
-  @ApiResponse({ status: 409, description: 'Phone number already registered or invalid name/phone' })
+  @ApiResponse({ status: 400, description: 'Invalid name or phone number' })
+  @ApiResponse({ status: 409, description: 'Phone number already registered' })
   register(@Body() body: RegisterDto): Promise<Record<string, unknown>> {
     return this.auth.register(body);
   }

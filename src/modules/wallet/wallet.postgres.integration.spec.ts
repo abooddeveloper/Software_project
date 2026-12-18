@@ -321,7 +321,11 @@ postgresDescribe('Wallet PostgreSQL integration', () => {
         customerUserId: fx.customerId,
       }),
     ).rejects.toBeDefined();
-    expect(await db.walletTopUp.count()).toBe(0);
+    expect(
+      await db.walletTopUp.count({
+        where: { walletId: { in: [fx.customerWalletId, fx.agentWalletId] } },
+      }),
+    ).toBe(0);
   });
 
   it('prevents duplicate top-ups and keeps the balance unchanged on replay', async () => {
@@ -339,7 +343,7 @@ postgresDescribe('Wallet PostgreSQL integration', () => {
     const replay = await service.topUp(command);
     expect(replay.status).toBe('ALREADY_POSTED');
     expect(replay.topUpId).toBe(first.topUpId);
-    expect(await db.walletTopUp.count({ where: { idempotencyKey } })).toBe(1);
+    expect(await db.walletTopUp.count({ where: { walletId: fx.customerWalletId } })).toBe(1);
     expect(await ledger.getWalletBalances(fx.customerWalletId)).toMatchObject({
       available: { amount: '9.00' },
     });

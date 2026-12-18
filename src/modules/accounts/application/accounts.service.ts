@@ -184,10 +184,7 @@ export class AccountsService {
         where: { id: targetUserId },
         data: {
           status,
-          blockReason:
-            status === AccountStatus.BLOCKED
-              ? cleanReason
-              : target.blockReason ?? 'Account unblocked',
+          blockReason: status === AccountStatus.BLOCKED ? cleanReason : null,
           blockedUntil: null,
         },
       });
@@ -197,10 +194,7 @@ export class AccountsService {
           action: status === AccountStatus.BLOCKED ? 'ACCOUNT_BLOCKED' : 'ACCOUNT_UNBLOCKED',
           entityType: 'USER',
           entityId: updated.id,
-          reason:
-            status === AccountStatus.BLOCKED
-              ? cleanReason
-              : (target.blockReason ?? 'Account status changed by authorized operator'),
+          reason: cleanReason,
           requestId: this.safeRequestId(requestId),
           before: { status: target.status, blockReason: target.blockReason },
           after: { status: updated.status, blockReason: updated.blockReason },
@@ -220,7 +214,15 @@ export class AccountsService {
   safeUser(
     user: Pick<
       UserWithCredentials,
-      'id' | 'name' | 'email' | 'phone' | 'role' | 'verificationLevel' | 'status' | 'createdAt' | 'updatedAt'
+      | 'id'
+      | 'name'
+      | 'email'
+      | 'phone'
+      | 'role'
+      | 'verificationLevel'
+      | 'status'
+      | 'createdAt'
+      | 'updatedAt'
     >,
   ): Record<string, unknown> {
     return {
