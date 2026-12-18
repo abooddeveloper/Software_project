@@ -16,4 +16,6 @@ module.exports = {
     '!src/**/index.ts',
   ],
   coverageReporters: ['text-summary', 'text', 'lcov'],
+  // NFR-06: CI fails when line coverage of domain/application logic drops below 70%.
+  coverageThreshold: { global: { lines: 70 } },
 };
