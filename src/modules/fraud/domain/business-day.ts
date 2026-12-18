@@ -43,11 +43,3 @@ export function startOfCairoDay(now: Date): Date {
   candidate = midnightAsUtc - offsetAt(candidate);
   return new Date(candidate);
 }
-
-/** Inclusive start and exclusive end of a 'YYYY-MM-DD' Cairo business day. */
-export function cairoDayRange(day: string): { start: Date; end: Date } {
-  const [year, month, date] = day.split('-').map(Number);
-  const noon = new Date(Date.UTC(year, month - 1, date, 12));
-  const nextNoon = new Date(Date.UTC(year, month - 1, date + 1, 12));
-  return { start: startOfCairoDay(noon), end: startOfCairoDay(nextNoon) };
-}
