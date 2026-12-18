@@ -18,12 +18,19 @@ describe('payment state machine', () => {
   });
 
   it('refuses events that are not in the table and keeps the state (AC1)', () => {
-    expect(() => nextStatus('INITIATED', 'BILLER_CONFIRMED')).toThrow(InvalidPaymentTransitionError);
+    expect(() => nextStatus('INITIATED', 'BILLER_CONFIRMED')).toThrow(
+      InvalidPaymentTransitionError,
+    );
     expect(() => nextStatus('FUNDS_HELD', 'HOLD_RELEASED')).toThrow(InvalidPaymentTransitionError);
   });
 
   it('treats REJECTED and REFUNDED as final (AC2)', () => {
-    for (const event of ['BILLER_CONFIRMED', 'BILLER_REFUSED', 'SUPPORT_REFUND', 'HOLD_RELEASED'] as const) {
+    for (const event of [
+      'BILLER_CONFIRMED',
+      'BILLER_REFUSED',
+      'SUPPORT_REFUND',
+      'HOLD_RELEASED',
+    ] as const) {
       expect(() => nextStatus('REJECTED', event)).toThrow(InvalidPaymentTransitionError);
       expect(() => nextStatus('REFUNDED', event)).toThrow(InvalidPaymentTransitionError);
     }
@@ -33,7 +40,9 @@ describe('payment state machine', () => {
 
   it('only lets a COMPLETED payment move by a support-approved refund (AC2)', () => {
     expect(() => nextStatus('COMPLETED', 'BILLER_REFUSED')).toThrow(InvalidPaymentTransitionError);
-    expect(() => nextStatus('COMPLETED', 'BILLER_CONFIRMED')).toThrow(InvalidPaymentTransitionError);
+    expect(() => nextStatus('COMPLETED', 'BILLER_CONFIRMED')).toThrow(
+      InvalidPaymentTransitionError,
+    );
   });
 
   it('never refunds an UNKNOWN payment directly (AC3)', () => {
