@@ -4,6 +4,7 @@ import {
   PAYMENT_RECONCILIATION_PORT,
 } from '../../shared/interfaces/payment-events.interface.js';
 import { BillerCatalogModule } from '../biller-catalog/biller-catalog.module.js';
+import { FraudModule } from '../fraud/fraud.module.js';
 import { FeesModule } from '../fees/fees.module.js';
 import { WalletModule } from '../wallet/wallet.module.js';
 import { PaymentEventBus } from './application/payment-event-bus.service.js';
@@ -15,7 +16,7 @@ import {
 } from './presentation/payments.controller.js';
 
 @Module({
-  imports: [WalletModule, BillerCatalogModule, FeesModule],
+  imports: [WalletModule, BillerCatalogModule, FeesModule, FraudModule],
   controllers: [PaymentsController, SupportPaymentsController, AdminReportsController],
   providers: [
     PaymentEventBus,

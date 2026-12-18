@@ -376,6 +376,115 @@ model BusinessSetting {
   @@map("business_settings")
 }
 
+enum NotificationChannel {
+  SMS
+  PUSH
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  UNDELIVERED
+}
+
+/// Message templates for notifications (US-26 AC4); placeholders use {{name}}.
+model NotificationTemplate {
+  id        String              @id @default(uuid()) @db.Uuid
+  code      String              @db.VarChar(60)
+  channel   NotificationChannel
+  body      String              @db.VarChar(1000)
+  isActive  Boolean             @default(true) @map("is_active")
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([code, channel], map: "notification_templates_code_channel_key")
+  @@map("notification_templates")
+}
+
+/// Every SMS and push message, with delivery attempts (US-26, US-27).
+model Notification {
+  id                String              @id @default(uuid()) @db.Uuid
+  recipientUserId   String?             @map("recipient_user_id") @db.Uuid
+  recipientAddress  String?             @map("recipient_address") @db.VarChar(40)
+  channel           NotificationChannel
+  status            NotificationStatus  @default(PENDING)
+  templateCode      String              @map("template_code") @db.VarChar(60)
+  sourceEventId     String              @map("source_event_id") @db.VarChar(100)
+  paymentReference  String?             @map("payment_reference") @db.VarChar(80)
+  businessReference String?             @map("business_reference") @db.VarChar(160)
+  message           String              @db.VarChar(1000)
+  attempts          Int                 @default(0)
+  lastError         String?             @map("last_error") @db.VarChar(500)
+  sentAt            DateTime?           @map("sent_at") @db.Timestamptz(6)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([sourceEventId, channel], map: "notifications_source_event_channel_key")
+  @@index([recipientUserId, createdAt], map: "notifications_recipient_created_at_idx")
+  @@index([paymentReference], map: "notifications_payment_reference_idx")
+  @@index([status], map: "notifications_status_idx")
+  @@map("notifications")
+}
+
+enum ReconciliationDifferenceType {
+  UNKNOWN_CONFIRMED
+  UNKNOWN_FAILED
+  MISSING_AT_BILLER
+  MISSING_AT_PAYLINK
+  AMOUNT_MISMATCH
+  STATUS_MISMATCH
+}
+
+enum ReconciliationResolution {
+  AUTO_RESOLVED
+  NEEDS_REVIEW
+  ACTION_FAILED
+}
+
+/// One reconciliation run of a biller's settlement file for a Cairo business day (US-30).
+model ReconciliationReport {
+  id                    String   @id @default(uuid()) @db.Uuid
+  billerCode            String   @map("biller_code") @db.VarChar(40)
+  businessDay           DateTime @map("business_day") @db.Date
+  runByUserId           String   @map("run_by_user_id") @db.Uuid
+  settlementRowCount    Int      @map("settlement_row_count")
+  paylinkPaymentCount   Int      @map("paylink_payment_count")
+  matchedCount          Int      @map("matched_count")
+  missingAtBillerCount  Int      @map("missing_at_biller_count")
+  missingAtPaylinkCount Int      @map("missing_at_paylink_count")
+  amountMismatchCount   Int      @map("amount_mismatch_count")
+  statusMismatchCount   Int      @map("status_mismatch_count")
+  unknownConfirmedCount Int      @map("unknown_confirmed_count")
+  unknownFailedCount    Int      @map("unknown_failed_count")
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  differences ReconciliationDifference[]
+
+  @@index([billerCode, businessDay], map: "reconciliation_reports_biller_day_idx")
+  @@index([createdAt], map: "reconciliation_reports_created_at_idx")
+  @@map("reconciliation_reports")
+}
+
+model ReconciliationDifference {
+  id               String                       @id @default(uuid()) @db.Uuid
+  reportId         String                       @map("report_id") @db.Uuid
+  paymentReference String                       @map("payment_reference") @db.VarChar(80)
+  type             ReconciliationDifferenceType
+  resolution       ReconciliationResolution
+  paylinkStatus    String?                      @map("paylink_status") @db.VarChar(20)
+  paylinkAmount    Decimal?                     @map("paylink_amount") @db.Decimal(14, 2)
+  billerStatus     String?                      @map("biller_status") @db.VarChar(20)
+  billerAmount     Decimal?                     @map("biller_amount") @db.Decimal(14, 2)
+  note             String                       @db.VarChar(500)
+  createdAt        DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  report ReconciliationReport @relation(fields: [reportId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([reportId], map: "reconciliation_differences_report_idx")
+  @@index([paymentReference], map: "reconciliation_differences_payment_reference_idx")
+  @@map("reconciliation_differences")
+}
+
 enum PaymentStatus {
   INITIATED
   FUNDS_HELD

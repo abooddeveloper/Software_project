@@ -204,6 +204,34 @@ export class AccountsService {
     });
   }
 
+  /**
+   * Velocity block set by the fraud checks (US-24): payments and top-ups are refused until
+   * `blockedUntil`. Written by the system, so the audit row has no actor.
+   */
+  async applyVelocityBlock(userId: string, blockedUntil: Date, reason: string): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.user.findUnique({
+        where: { id: userId },
+        select: { blockedUntil: true },
+      });
+      if (!before) {
+        throw new NotFoundException({ code: 'ACCOUNT_NOT_FOUND', message: 'Account not found' });
+      }
+      await tx.user.update({ where: { id: userId }, data: { blockedUntil } });
+      await tx.auditLog.create({
+        data: {
+          actorUserId: null,
+          action: 'ACCOUNT_VELOCITY_BLOCKED',
+          entityType: 'USER',
+          entityId: userId,
+          reason: reason.slice(0, 500),
+          before: { blockedUntil: before.blockedUntil?.toISOString() ?? null },
+          after: { blockedUntil: blockedUntil.toISOString() },
+        },
+      });
+    });
+  }
+
   private safeRequestId(requestId?: string): string | undefined {
     return requestId &&
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)

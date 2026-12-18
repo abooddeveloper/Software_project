@@ -4,6 +4,9 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { AccountsModule } from './modules/accounts/accounts.module.js';
 import { WalletModule } from './modules/wallet/wallet.module.js';
 import { LedgerModule } from './modules/ledger/ledger.module.js';
+import { FraudModule } from './modules/fraud/fraud.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
+import { ReconciliationModule } from './modules/reconciliation/reconciliation.module.js';
 import { DatabaseModule } from './shared/database/database.module.js';
 import { BillerCatalogModule } from './modules/biller-catalog/biller-catalog.module.js';
 import { FeesModule } from './modules/fees/fees.module.js';
@@ -19,6 +22,9 @@ import { validateEnvironment } from './shared/config/environment.validation.js';
     AccountsModule,
     WalletModule,
     LedgerModule,
+    FraudModule,
+    NotificationsModule,
+    ReconciliationModule,
     BillerCatalogModule,
     FeesModule,
     PaymentsModule,
