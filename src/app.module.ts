@@ -8,6 +8,9 @@ import { FraudModule } from './modules/fraud/fraud.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { ReconciliationModule } from './modules/reconciliation/reconciliation.module.js';
 import { DatabaseModule } from './shared/database/database.module.js';
+import { BillerCatalogModule } from './modules/biller-catalog/biller-catalog.module.js';
+import { FeesModule } from './modules/fees/fees.module.js';
+import { PaymentsModule } from './modules/payments/payments.module.js';
 import { HealthModule } from './shared/common/health.module.js';
 import { validateEnvironment } from './shared/config/environment.validation.js';
 
@@ -22,6 +25,9 @@ import { validateEnvironment } from './shared/config/environment.validation.js';
     FraudModule,
     NotificationsModule,
     ReconciliationModule,
+    BillerCatalogModule,
+    FeesModule,
+    PaymentsModule,
     HealthModule,
   ],
 })

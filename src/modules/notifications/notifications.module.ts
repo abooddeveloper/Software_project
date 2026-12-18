@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PaymentsModule } from '../payments/payments.module.js';
 import { WalletModule } from '../wallet/wallet.module.js';
 import {
   MockPushProvider,
@@ -11,7 +12,7 @@ import { NotificationsService } from './application/notifications.service.js';
 import { NotificationsController } from './presentation/notifications.controller.js';
 
 @Module({
-  imports: [WalletModule],
+  imports: [WalletModule, PaymentsModule],
   controllers: [NotificationsController],
   providers: [
     MockSmsProvider,
