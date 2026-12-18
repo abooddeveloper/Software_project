@@ -158,8 +158,8 @@ describe('NotificationsService (US-26)', () => {
       'Push done PAY-20261218-0001',
     );
     expect(prisma.rows.map((r) => [r.channel, r.status, r.attempts])).toEqual([
-      ['SMS', 'SENT', 1],
-      ['PUSH', 'SENT', 1],
+      ['SMS', 'DELIVERED', 1],
+      ['PUSH', 'DELIVERED', 1],
     ]);
   });
 
@@ -262,7 +262,7 @@ describe('NotificationsService (US-26)', () => {
     );
     expect(items[0]).toMatchObject({
       channel: 'SMS',
-      status: 'SENT',
+      status: 'DELIVERED',
       paymentReference: 'PAY-20261218-0001',
     });
   });
@@ -290,7 +290,7 @@ describe('SMS retries (US-27)', () => {
     sms.setFailureHook(() => (calls += 1) === 1);
     await service.handlePaymentEvent(paymentEvent('COMPLETED'));
     expect(smsSend).toHaveBeenCalledTimes(2);
-    expect(prisma.rows[0]).toMatchObject({ status: 'SENT', attempts: 2, lastError: null });
+    expect(prisma.rows[0]).toMatchObject({ status: 'DELIVERED', attempts: 2, lastError: null });
   });
 
   it('reads the retry count from business_settings', async () => {

@@ -24,13 +24,13 @@ This is the Phase 2 change request from the brief (`docs/requirements.md` sectio
 
 ## Expected changed files
 
-| File                                                                                                                            | Change                                                                                                            |
-| ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `src/modules/biller-integration/infrastructure/electroco.adapter.ts`                                                            | Field mapping, piaster conversion, signing, error mapping                                                         |
-| `src/modules/biller-integration/infrastructure/electroco*.ts` (e.g. `electroco.mapper.ts`, `electroco.signer.ts`, if split out) | Helpers for the above                                                                                             |
-| `src/modules/biller-integration/infrastructure/electroco.adapter.spec.ts`                                                       | New tests: piaster round-trip (`350.00` ↔ `35000`, `0.01` ↔ `1`), signature header, renamed fields, error mapping |
-| `mock-billers/electroco/**`                                                                                                     | Mock speaks v2                                                                                                    |
-| `.env.example`, `docker-compose.yaml` (electroco service env), environment validation in config                                 | New secret / version settings                                                                                     |
+| File                                                                                                                                     | Change                                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `src/modules/biller-integration/infrastructure/adapters/electroco.adapter.ts`                                                            | Field mapping, piaster conversion, signing, error mapping                                                         |
+| `src/modules/biller-integration/infrastructure/adapters/electroco*.ts` (e.g. `electroco.mapper.ts`, `electroco.signer.ts`, if split out) | Helpers for the above                                                                                             |
+| `src/modules/biller-integration/infrastructure/adapters/electroco.adapter.spec.ts`                                                       | New tests: piaster round-trip (`350.00` ↔ `35000`, `0.01` ↔ `1`), signature header, renamed fields, error mapping |
+| `mock-billers/electroco/**`                                                                                                              | Mock speaks v2                                                                                                    |
+| `.env.example`, `docker-compose.yaml` (electroco service env), environment validation in config                                          | New secret / version settings                                                                                     |
 
 Anything outside this list in the diff is a design defect we must explain in the report.
 
@@ -42,7 +42,7 @@ Anything outside this list in the diff is a design defect we must explain in the
    ```bash
    git diff --stat <base-commit>..feature/electroco-v2
    git diff --name-only <base-commit>..feature/electroco-v2 \
-     | grep -v -E '^(src/modules/biller-integration/infrastructure/electroco|mock-billers/electroco/|\.env\.example$|docker-compose\.yaml$|src/shared/config/)' \
+     | grep -v -E '^(src/modules/biller-integration/infrastructure/adapters/electroco|mock-billers/electroco/|\.env\.example$|docker-compose\.yaml$|src/shared/config/)' \
      || echo "OK: no files outside the allowed set"
    ```
 
@@ -51,18 +51,13 @@ Anything outside this list in the diff is a design defect we must explain in the
 
 ## Measured diff
 
-To be filled by the team after the change is merged.
+Measured on PR #11 (`feature/electroco-v2`, base `feature/biller-integration`); full output in [electroco-v2-diff.md](electroco-v2-diff.md).
 
-| Item                                               | Value             |
-| -------------------------------------------------- | ----------------- |
-| Base commit                                        | _tbd_             |
-| Change commit / PR                                 | _tbd_             |
-| Files changed (total)                              | _tbd_             |
-| Files changed outside allowed set                  | _tbd_ (target: 0) |
-| Existing tests modified outside Biller Integration | _tbd_ (target: 0) |
-| Lines added / removed                              | _tbd_             |
-| CI run                                             | _tbd_             |
-
-```text
-(paste `git diff --stat` output here)
-```
+| Item                                               | Value                                       |
+| -------------------------------------------------- | ------------------------------------------- |
+| Change PR                                          | #11                                         |
+| Files changed (total)                              | 6                                           |
+| Files changed outside allowed set                  | 0                                           |
+| Existing tests modified outside the ElectroCo spec | 0                                           |
+| Lines added / removed                              | 264 / 78                                    |
+| Test suite                                         | 280 Jest tests + legacy `node:test` passing |

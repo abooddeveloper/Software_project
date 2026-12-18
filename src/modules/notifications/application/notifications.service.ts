@@ -180,7 +180,7 @@ export class NotificationsService {
         await this.prisma.notification.update({
           where: { id: notification.id },
           data: {
-            status: NotificationStatus.SENT,
+            status: NotificationStatus.DELIVERED,
             attempts: attempt,
             lastError: null,
             sentAt: new Date(),
