@@ -13,6 +13,7 @@ services:
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in the .env file}
       DATABASE_URL: postgresql://postgres:postgres123@db:5432/phase1_db?schema=public
       ELECTROCO_URL: http://electroco:4001
+      ELECTROCO_SIGNING_SECRET: ${ELECTROCO_SIGNING_SECRET:-dev-electroco-signing-secret}
       AQUACO_URL: http://aquaco:4002
       TOPUPNET_URL: http://topupnet:4003
       TOPUPNET_CALLBACK_SECRET: ${TOPUPNET_CALLBACK_SECRET:-dev-topupnet-callback-secret}
@@ -51,6 +52,7 @@ services:
       - "4001:4001"
     environment:
       PORT: 4001
+      ELECTROCO_SIGNING_SECRET: ${ELECTROCO_SIGNING_SECRET:-dev-electroco-signing-secret}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:4001/health || exit 1"]
       interval: 5s

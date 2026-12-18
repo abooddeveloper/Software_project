@@ -15,6 +15,7 @@ const environmentSchema = Joi.object({
   ELECTROCO_URL: Joi.string()
     .uri({ scheme: ['http', 'https'] })
     .default('http://localhost:4001'),
+  ELECTROCO_SIGNING_SECRET: Joi.string().min(16).default('dev-electroco-signing-secret'),
   AQUACO_URL: Joi.string()
     .uri({ scheme: ['http', 'https'] })
     .default('http://localhost:4002'),
