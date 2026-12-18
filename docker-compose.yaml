@@ -12,6 +12,10 @@ services:
       PORT: 3000
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in the .env file}
       DATABASE_URL: postgresql://postgres:postgres123@db:5432/phase1_db?schema=public
+      ELECTROCO_URL: http://electroco:4001
+      AQUACO_URL: http://aquaco:4002
+      TOPUPNET_URL: http://topupnet:4003
+      TOPUPNET_CALLBACK_SECRET: ${TOPUPNET_CALLBACK_SECRET:-dev-topupnet-callback-secret}
     depends_on:
       db:
         condition: service_healthy
@@ -37,6 +41,57 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
+
+  electroco:
+    build:
+      context: ./mock-billers/electroco
+    container_name: phase1-electroco
+    ports:
+      - "4001:4001"
+    environment:
+      PORT: 4001
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4001/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  aquaco:
+    build:
+      context: ./mock-billers/aquaco
+    container_name: phase1-aquaco
+    ports:
+      - "4002:4002"
+    environment:
+      PORT: 4002
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4002/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  topupnet:
+    build:
+      context: ./mock-billers/topupnet
+    container_name: phase1-topupnet
+    ports:
+      - "4003:4003"
+    environment:
+      PORT: 4003
+      CALLBACK_URL: http://app:3000/api/v1/biller-callbacks/topupnet
+      TOPUPNET_CALLBACK_SECRET: ${TOPUPNET_CALLBACK_SECRET:-dev-topupnet-callback-secret}
+      DUPLICATE_CALLBACKS: ${TOPUPNET_DUPLICATE_CALLBACKS:-false}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4003/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
     restart: unless-stopped
 
 volumes:
