@@ -1,22 +1,22 @@
-import express from "express";
+import express from 'express';
 
 const app = express();
 
 app.use(express.json());
 
-app.get("/", (req, res) => {
+app.get('/', (req, res) => {
   res.json({
-    message: "Application is running",
+    message: 'Application is running',
   });
 });
 
-app.get("/health", (req, res) => {
+app.get('/health', (req, res) => {
   res.status(200).json({
-    status: "OK",
+    status: 'OK',
   });
 });
-app.get("/api", (req, res) => {
-  res.json({ message: "API is working" });
+app.get('/api', (req, res) => {
+  res.json({ message: 'API is working' });
 });
 
 export default app;
