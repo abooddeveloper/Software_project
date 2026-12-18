@@ -20,12 +20,12 @@ evidence file was added (this file is the only other change in the pull request)
 
 ## What changed
 
-| File | Area | Change |
-|---|---|---|
-| `src/modules/biller-integration/infrastructure/adapters/electroco.adapter.ts` | ElectroCo adapter | Calls `/v2` endpoints, converts EGP strings to and from integer piasters with `decimal.js`, signs every request, maps v2 fields to the unchanged `BillerGateway` result shapes |
-| `src/modules/biller-integration/infrastructure/adapters/electroco.adapter.spec.ts` | ElectroCo adapter spec | v2 field names, piaster conversion, signature checks |
-| `mock-billers/electroco/server.js` | ElectroCo mock biller | Serves the v2 API and answers 401 to unsigned or wrongly signed requests; same test data (meter 12345 = 35000 piasters) |
-| `.env.example`, `src/shared/config/environment.validation.ts`, `docker-compose.yaml` | Configuration | New `ELECTROCO_SIGNING_SECRET` (optional, development default), passed to both the app and the ElectroCo container |
+| File                                                                                 | Area                   | Change                                                                                                                                                                         |
+| ------------------------------------------------------------------------------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/modules/biller-integration/infrastructure/adapters/electroco.adapter.ts`        | ElectroCo adapter      | Calls `/v2` endpoints, converts EGP strings to and from integer piasters with `decimal.js`, signs every request, maps v2 fields to the unchanged `BillerGateway` result shapes |
+| `src/modules/biller-integration/infrastructure/adapters/electroco.adapter.spec.ts`   | ElectroCo adapter spec | v2 field names, piaster conversion, signature checks                                                                                                                           |
+| `mock-billers/electroco/server.js`                                                   | ElectroCo mock biller  | Serves the v2 API and answers 401 to unsigned or wrongly signed requests; same test data (meter 12345 = 35000 piasters)                                                        |
+| `.env.example`, `src/shared/config/environment.validation.ts`, `docker-compose.yaml` | Configuration          | New `ELECTROCO_SIGNING_SECRET` (optional, development default), passed to both the app and the ElectroCo container                                                             |
 
 ## Result against NFR-04
 
