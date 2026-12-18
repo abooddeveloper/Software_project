@@ -251,34 +251,107 @@ export class PaymentsService implements PaymentReconciliationPort, OnModuleInit,
       return this.toResponse(payment);
     }
 
-    // Hold amount + fee before any call to the biller (US-14 AC1). Wallet serializes per wallet (HC-4).
     try {
-      await this.wallet.holdFunds({
-        actorUserId: user.userId,
-        userId: user.userId,
-        amount: { amount: payment.total.toFixed(2), currency: 'EGP' },
-        paymentReference: payment.reference,
-        description: `Hold for ${payment.billerName} payment ${payment.reference}`,
-        idempotencyKey: `HOLD:${payment.reference}`,
-      });
+      payment = await this.advance(payment, `user:${user.userId}`);
     } catch (error) {
-      const code = this.errorCode(error);
-      if (code === 'INSUFFICIENT_FUNDS' || code === 'ACCOUNT_BLOCKED') {
-        payment = await this.transition(payment, 'REJECT', `user:${user.userId}`, {
-          failureCode: code,
-          failureMessage:
-            code === 'INSUFFICIENT_FUNDS'
-              ? 'Not enough available balance'
-              : 'This account is blocked',
-        });
-        return this.toResponse(payment);
-      }
-      throw error;
+      // An unexpected failure part-way (e.g. a database timeout) must not leave the payment
+      // stuck: the scheduler resumes it from its last committed state (see recoverStuckPayments).
+      this.logger.error(
+        `Payment ${payment.reference} interrupted; it will be resumed`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      payment = await this.prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
     }
-    payment = await this.transition(payment, 'FUNDS_HELD_OK', SYSTEM_ACTOR);
-    payment = await this.transition(payment, 'SEND_TO_BILLER', SYSTEM_ACTOR);
-    payment = await this.sendToBiller(payment);
     return this.toResponse(payment);
+  }
+
+  /**
+   * Moves a payment forward from INITIATED or FUNDS_HELD. Every step is idempotent
+   * (hold and biller calls are keyed by the payment reference), so it is safe to resume.
+   */
+  private async advance(payment: Payment, actor: string): Promise<Payment> {
+    if (payment.status === 'INITIATED') {
+      // Hold amount + fee before any call to the biller (US-14 AC1). Wallet serializes per wallet (HC-4).
+      try {
+        await this.wallet.holdFunds({
+          actorUserId: payment.payerUserId,
+          userId: payment.payerUserId,
+          amount: { amount: payment.total.toFixed(2), currency: 'EGP' },
+          paymentReference: payment.reference,
+          description: `Hold for ${payment.billerName} payment ${payment.reference}`,
+          idempotencyKey: `HOLD:${payment.reference}`,
+        });
+      } catch (error) {
+        const code = this.errorCode(error);
+        if (code === 'INSUFFICIENT_FUNDS' || code === 'ACCOUNT_BLOCKED') {
+          return this.transition(payment, 'REJECT', actor, {
+            failureCode: code,
+            failureMessage:
+              code === 'INSUFFICIENT_FUNDS'
+                ? 'Not enough available balance'
+                : 'This account is blocked',
+          });
+        }
+        throw error;
+      }
+      payment = await this.transition(payment, 'FUNDS_HELD_OK', SYSTEM_ACTOR);
+    }
+    if (payment.status === 'FUNDS_HELD') {
+      payment = await this.transition(payment, 'SEND_TO_BILLER', SYSTEM_ACTOR);
+      return this.sendToBiller(payment);
+    }
+    return payment;
+  }
+
+  /**
+   * Payments interrupted by an unexpected error are resumed: INITIATED/FUNDS_HELD continue
+   * idempotently, and SENT_TO_BILLER without a callback deadline becomes UNKNOWN so the
+   * re-query schedule (or reconciliation) settles it. INITIATED payments go through the fraud
+   * checks again before resuming, because the interruption may have happened before them.
+   */
+  async recoverStuckPayments(now = new Date()): Promise<void> {
+    const staleBefore = new Date(now.getTime() - 2 * 60_000);
+    const stuck = await this.prisma.payment.findMany({
+      where: {
+        updatedAt: { lt: staleBefore },
+        OR: [
+          { status: { in: ['INITIATED', 'FUNDS_HELD'] } },
+          { status: 'SENT_TO_BILLER', callbackDeadline: null },
+        ],
+      },
+      take: 50,
+    });
+    for (const payment of stuck) {
+      try {
+        if (payment.status === 'SENT_TO_BILLER') {
+          await this.markUnknown(
+            payment,
+            'Processing was interrupted; checking with the biller',
+            now,
+          );
+        } else if (payment.status === 'INITIATED') {
+          const decision = await this.evaluateFraud(
+            { userId: payment.payerUserId } as AuthenticatedUser,
+            payment,
+          );
+          if (!decision.allowed) {
+            await this.transition(payment, 'REJECT', 'system:recovery', {
+              failureCode: decision.code,
+              failureMessage: decision.message,
+            });
+          } else {
+            await this.advance(payment, 'system:recovery');
+          }
+        } else {
+          await this.advance(payment, 'system:recovery');
+        }
+      } catch (error) {
+        this.logger.error(
+          `Could not resume payment ${payment.reference}`,
+          error instanceof Error ? error.stack : undefined,
+        );
+      }
+    }
   }
 
   async listMine(userId: string, limit = 20) {
@@ -474,6 +547,7 @@ export class PaymentsService implements PaymentReconciliationPort, OnModuleInit,
         take: 50,
       });
       for (const payment of due) await this.requery(payment, now);
+      await this.recoverStuckPayments(now);
     } catch (error) {
       this.logger.error(
         'Scheduled payment work failed',

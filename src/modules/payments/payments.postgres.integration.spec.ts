@@ -285,6 +285,29 @@ postgresDescribe('Payments PostgreSQL integration (hard cases)', () => {
     });
   });
 
+  it('resumes a payment interrupted after the hold instead of leaving it stuck', async () => {
+    const customer = await user(UserRole.CUSTOMER, '1000.00');
+    const original = gateway.pay.bind(gateway);
+    gateway.pay = async () => {
+      throw new Error('simulated crash: database connection pool timeout');
+    };
+    const interrupted = await pay(customer, 'crash');
+    gateway.pay = original;
+    expect(interrupted.status).toBe('SENT_TO_BILLER');
+    // A SENT_TO_BILLER payment with no callback deadline is stuck: recovery makes it UNKNOWN
+    // (money stays held), then the re-query settles it.
+    const later = new Date(Date.now() + 3 * 60_000);
+    await payments.recoverStuckPayments(later);
+    expect((await payments.getForSupport(interrupted.paymentReference)).status).toBe('UNKNOWN');
+    gateway.statusResult = { outcome: 'CONFIRMED', billerReference: 'ELC-RECOVERED' };
+    await payments.runScheduledWork(new Date(later.getTime() + 61_000));
+    expect((await payments.getForSupport(interrupted.paymentReference)).status).toBe('COMPLETED');
+    await expect(wallet.getBalance(customer.userId)).resolves.toMatchObject({
+      available: { amount: '647.50' },
+      held: { amount: '0.00' },
+    });
+  });
+
   it('rejects an amount that differs from the bill (US-11 AC3)', async () => {
     const customer = await user(UserRole.CUSTOMER, '1000.00');
     await expect(pay(customer, 'mismatch', '300.00')).rejects.toMatchObject({ status: 422 });

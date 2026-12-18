@@ -26,17 +26,17 @@ Date of measurement: 2026-12-18. Requirements: `docs/requirements.md` section 5.
 
 ## Summary
 
-| ID | Target | Measured | Met? | How measured |
-|---|---|---|---|---|
-| NFR-01 | 0 double charges, 0 negative balances | 0 negative available balances (min 0.00 over 323 wallet accounts); 0 payment references with >1 hold; 0 with >1 capture; 0 duplicate (payer, idempotency key) payments; 0 duplicate ledger idempotency keys; 0 of 9 272 ledger transactions with debit != credit | Yes (for these checks) | `npm run nfr:checks` (`scripts/nfr/checks.sql`) after all load runs |
-| NFR-02 | 100 payments/s for 60 s, < 1% errors, p95 <= 1 s | **Not met on this box.** At 15/s for 60 s: 900/900 completed, 0% errors, p50 116 ms, p95 183 ms, p99 256 ms. At 20/s: 0% errors but only 14.6/s completed, p95 29.7 s (queueing). At 100/s: 20.6/s completed, 5.3% errors (500), p95 46.5 s, 3 917 of 6 000 requests not sent (client in-flight cap 1 000) | No | `npm run load:payments` (`scripts/load/payments-load.mjs`) with `RATE`/`DURATION`/`USERS` |
-| NFR-03 | >= 99% of ElectroCo payments complete within 2 s while AquaCo fails | AquaCo `down`: 300/300 = **100%** (p95 120 ms). AquaCo `slow`: 300/300 = **100%** (p95 116 ms) | Yes | `npm run nfr:resilience` (`scripts/load/resilience.mjs`), 10 ElectroCo + 5 AquaCo payments/s, 30 s per mode |
-| NFR-04 | New biller touches only biller-integration + config | Not measured in this change | n/a | Needs the `git diff --stat` of the new-biller and ElectroCo v2 pull requests |
-| NFR-05 | Ledger entries without audit record = 0 | **0** of 9 272 ledger transactions lack a `LEDGER_TRANSACTION_POSTED` audit row | Yes | `npm run nfr:checks` |
-| NFR-06 | >= 70% line coverage on domain logic, CI fails below | **82.79% lines** (1 376/1 662); statements 82.06%, branches 70.07%, functions 82.45%; 263 Jest tests in 32 suites + legacy test passed | Yes | `npm run test:coverage` (command below); `coverageThreshold: { global: { lines: 70 } }` added to `jest.config.cjs` |
-| NFR-07 | No floating point for money | Schema only: 0 `Float`/`Double` columns, 12 `Decimal(14, 2)` columns. Code not reviewed in this change | Partly checked | `grep` on `prisma/schema.prisma` |
-| NFR-08 | Salted password hashes, no secrets, 401/403 | 400/400 users in the test DB have an `$argon2` hash. 401/403 and secret scanning not measured here | Partly checked | SQL on `users.password_hash` |
-| NFR-09 | Health 200 within 60 s | `node dist/server.js` to first 200 on `/api/v1/health` (migrations applied): **864 / 647 / 752 ms** (3 runs). `prisma migrate deploy` on an empty DB (8 migrations): **1 266 / 1 366 / 1 225 ms**. `docker compose up` itself not measured (no Docker) | Yes for the app process | `npm run nfr:startup` (`scripts/nfr/startup-time.mjs`); `time npx prisma migrate deploy` |
+| ID     | Target                                                              | Measured                                                                                                                                                                                                                                                                                                   | Met?                    | How measured                                                                                                       |
+| ------ | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| NFR-01 | 0 double charges, 0 negative balances                               | 0 negative available balances (min 0.00 over 323 wallet accounts); 0 payment references with >1 hold; 0 with >1 capture; 0 duplicate (payer, idempotency key) payments; 0 duplicate ledger idempotency keys; 0 of 9 272 ledger transactions with debit != credit                                           | Yes (for these checks)  | `npm run nfr:checks` (`scripts/nfr/checks.sql`) after all load runs                                                |
+| NFR-02 | 100 payments/s for 60 s, < 1% errors, p95 <= 1 s                    | **Not met on this box.** At 15/s for 60 s: 900/900 completed, 0% errors, p50 116 ms, p95 183 ms, p99 256 ms. At 20/s: 0% errors but only 14.6/s completed, p95 29.7 s (queueing). At 100/s: 20.6/s completed, 5.3% errors (500), p95 46.5 s, 3 917 of 6 000 requests not sent (client in-flight cap 1 000) | No                      | `npm run load:payments` (`scripts/load/payments-load.mjs`) with `RATE`/`DURATION`/`USERS`                          |
+| NFR-03 | >= 99% of ElectroCo payments complete within 2 s while AquaCo fails | AquaCo `down`: 300/300 = **100%** (p95 120 ms). AquaCo `slow`: 300/300 = **100%** (p95 116 ms)                                                                                                                                                                                                             | Yes                     | `npm run nfr:resilience` (`scripts/load/resilience.mjs`), 10 ElectroCo + 5 AquaCo payments/s, 30 s per mode        |
+| NFR-04 | New biller touches only biller-integration + config                 | Not measured in this change                                                                                                                                                                                                                                                                                | n/a                     | Needs the `git diff --stat` of the new-biller and ElectroCo v2 pull requests                                       |
+| NFR-05 | Ledger entries without audit record = 0                             | **0** of 9 272 ledger transactions lack a `LEDGER_TRANSACTION_POSTED` audit row                                                                                                                                                                                                                            | Yes                     | `npm run nfr:checks`                                                                                               |
+| NFR-06 | >= 70% line coverage on domain logic, CI fails below                | **82.79% lines** (1 376/1 662); statements 82.06%, branches 70.07%, functions 82.45%; 263 Jest tests in 32 suites + legacy test passed                                                                                                                                                                     | Yes                     | `npm run test:coverage` (command below); `coverageThreshold: { global: { lines: 70 } }` added to `jest.config.cjs` |
+| NFR-07 | No floating point for money                                         | Schema only: 0 `Float`/`Double` columns, 12 `Decimal(14, 2)` columns. Code not reviewed in this change                                                                                                                                                                                                     | Partly checked          | `grep` on `prisma/schema.prisma`                                                                                   |
+| NFR-08 | Salted password hashes, no secrets, 401/403                         | 400/400 users in the test DB have an `$argon2` hash. 401/403 and secret scanning not measured here                                                                                                                                                                                                         | Partly checked          | SQL on `users.password_hash`                                                                                       |
+| NFR-09 | Health 200 within 60 s                                              | `node dist/server.js` to first 200 on `/api/v1/health` (migrations applied): **864 / 647 / 752 ms** (3 runs). `prisma migrate deploy` on an empty DB (8 migrations): **1 266 / 1 366 / 1 225 ms**. `docker compose up` itself not measured (no Docker)                                                     | Yes for the app process | `npm run nfr:startup` (`scripts/nfr/startup-time.mjs`); `time npx prisma migrate deploy`                           |
 
 ## NFR-02 details
 
@@ -54,29 +54,77 @@ charge), but a transaction-start failure in the middle of the flow leaves a paym
 terminal state. All 100 rows were created between 20:08:58 and 20:09:56 UTC, i.e. only during the 100/s run;
 the 15/s and 20/s runs left none.
 
+**Fixed after this measurement (PR `fix/payment-recovery`).** The payment pipeline is now resumable: an
+interrupted request returns the payment's last committed state instead of a bare 500, and the scheduler
+resumes payments that have not moved for 2 minutes (INITIATED re-runs the fraud checks then holds idempotently,
+FUNDS_HELD is sent to the biller, SENT_TO_BILLER without a callback deadline becomes UNKNOWN and is re-queried,
+so a hold that was already captured completes on the next re-query). Covered by the PostgreSQL test
+"resumes a payment interrupted after the hold instead of leaving it stuck". The 100/s run was not repeated.
+
 Raw output, 15/s for 60 s:
 
 ```json
-{ "requests": 900, "errors": 0, "errorRatePct": 0, "p50Ms": 116, "p95Ms": 183, "p99Ms": 256, "maxMs": 307,
-  "byStatus": { "201:COMPLETED": 900 }, "targetRate": 15, "durationSec": 60, "planned": 900,
-  "droppedByClientCap": 0, "sendWindowSec": 59.93, "wallSec": 60.01, "achievedThroughputPerSec": 15 }
+{
+  "requests": 900,
+  "errors": 0,
+  "errorRatePct": 0,
+  "p50Ms": 116,
+  "p95Ms": 183,
+  "p99Ms": 256,
+  "maxMs": 307,
+  "byStatus": { "201:COMPLETED": 900 },
+  "targetRate": 15,
+  "durationSec": 60,
+  "planned": 900,
+  "droppedByClientCap": 0,
+  "sendWindowSec": 59.93,
+  "wallSec": 60.01,
+  "achievedThroughputPerSec": 15
+}
 ```
 
 20/s for 60 s:
 
 ```json
-{ "requests": 1200, "errors": 0, "errorRatePct": 0, "p50Ms": 19894, "p95Ms": 29736, "p99Ms": 29956,
-  "maxMs": 30061, "byStatus": { "201:COMPLETED": 1200 }, "targetRate": 20, "durationSec": 60, "planned": 1200,
-  "droppedByClientCap": 0, "sendWindowSec": 59.95, "wallSec": 82.03, "achievedThroughputPerSec": 14.6 }
+{
+  "requests": 1200,
+  "errors": 0,
+  "errorRatePct": 0,
+  "p50Ms": 19894,
+  "p95Ms": 29736,
+  "p99Ms": 29956,
+  "maxMs": 30061,
+  "byStatus": { "201:COMPLETED": 1200 },
+  "targetRate": 20,
+  "durationSec": 60,
+  "planned": 1200,
+  "droppedByClientCap": 0,
+  "sendWindowSec": 59.95,
+  "wallSec": 82.03,
+  "achievedThroughputPerSec": 14.6
+}
 ```
 
 100/s for 60 s:
 
 ```json
-{ "requests": 2083, "errors": 110, "errorRatePct": 5.281, "p50Ms": 42229, "p95Ms": 46460, "p99Ms": 46765,
-  "maxMs": 46881, "byStatus": { "201:COMPLETED": 1973, "500:INTERNAL_SERVER_ERROR": 110 }, "targetRate": 100,
-  "durationSec": 60, "planned": 6000, "droppedByClientCap": 3917, "sendWindowSec": 59.99, "wallSec": 95.81,
-  "achievedThroughputPerSec": 20.6 }
+{
+  "requests": 2083,
+  "errors": 110,
+  "errorRatePct": 5.281,
+  "p50Ms": 42229,
+  "p95Ms": 46460,
+  "p99Ms": 46765,
+  "maxMs": 46881,
+  "byStatus": { "201:COMPLETED": 1973, "500:INTERNAL_SERVER_ERROR": 110 },
+  "targetRate": 100,
+  "durationSec": 60,
+  "planned": 6000,
+  "droppedByClientCap": 3917,
+  "sendWindowSec": 59.99,
+  "wallSec": 95.81,
+  "achievedThroughputPerSec": 20.6
+}
 ```
 
 An earlier 100/s attempt returned `503 BILLER_UNAVAILABLE` for all 6 000 requests because the ElectroCo mock
