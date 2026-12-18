@@ -267,7 +267,7 @@ export class PrismaLedgerService implements LedgerService {
       const decoded = this.decodeHistoryCursor(query.cursor);
       const op = query.sort === 'asc' ? Prisma.raw('>') : Prisma.raw('<');
       filters.push(
-        Prisma.sql`("posted_at", "id") ${op} (${decoded.postedAt}, ${decoded.id}::uuid)`,
+        Prisma.sql`("posted_at", "id") ${op} (${decoded.postedAt}::timestamptz, ${decoded.id}::uuid)`,
       );
     }
     const filter = filters.length
@@ -301,7 +301,8 @@ export class PrismaLedgerService implements LedgerService {
       SELECT history."id" AS "transactionId", history."type", history."business_reference" AS "businessReference",
         GREATEST(ABS(history."available_delta"), ABS(history."held_delta"))::numeric(14,2) AS "amount",
         history."available_after" AS "availableAfter", history."held_after" AS "heldAfter",
-        history."posted_at" AS "occurredAt", history."description"
+        history."posted_at" AS "occurredAt", history."description",
+        to_char(history."posted_at" AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "cursorPostedAt"
       FROM history
       ${filter}
       ORDER BY history."posted_at" ${direction}, history."id" ${direction}
@@ -324,7 +325,7 @@ export class PrismaLedgerService implements LedgerService {
       items,
       nextCursor:
         hasMore && lastItem
-          ? this.encodeHistoryCursor(lastItem.occurredAt, lastItem.transactionId)
+          ? this.encodeHistoryCursor(lastItem.cursorPostedAt, lastItem.transactionId)
           : null,
     };
   }
@@ -725,24 +726,28 @@ export class PrismaLedgerService implements LedgerService {
     return { amount: amount.toFixed(2), currency: CURRENCY };
   }
 
-  private encodeHistoryCursor(occurredAt: Date, transactionId: string): string {
-    return Buffer.from(`${occurredAt.toISOString()}|${transactionId}`).toString('base64url');
+  // The cursor keeps PostgreSQL's full microsecond timestamp. A JavaScript Date only keeps
+  // milliseconds, which made pages repeat (asc) or skip (desc) rows.
+  private encodeHistoryCursor(postedAt: string, transactionId: string): string {
+    return Buffer.from(`${postedAt}|${transactionId}`).toString('base64url');
   }
 
-  private decodeHistoryCursor(cursor: string): { postedAt: Date; id: string } {
-    try {
-      const decoded = Buffer.from(cursor, 'base64url').toString('utf8');
-      const [datePart, id] = decoded.split('|');
-      const postedAt = new Date(datePart);
-      if (!id || !/^[0-9a-f-]{36}$/i.test(id) || Number.isNaN(postedAt.getTime()))
-        throw new Error();
-      return { postedAt, id };
-    } catch {
+  private decodeHistoryCursor(cursor: string): { postedAt: string; id: string } {
+    const decoded = Buffer.from(cursor, 'base64url').toString('utf8');
+    const [postedAt, id] = decoded.split('|');
+    if (
+      !postedAt ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/.test(postedAt) ||
+      Number.isNaN(new Date(postedAt).getTime()) ||
+      !id ||
+      !/^[0-9a-f-]{36}$/i.test(id)
+    ) {
       throw new BadRequestException({
         code: 'INVALID_HISTORY_CURSOR',
         message: 'History cursor is invalid',
       });
     }
+    return { postedAt, id };
   }
 
   private metadataRecord(value: Prisma.JsonValue | null): Readonly<Record<string, string>> | null {
@@ -801,4 +806,5 @@ interface WalletHistoryRaw {
   heldAfter: Prisma.Decimal;
   occurredAt: Date;
   description: string;
+  cursorPostedAt: string;
 }
