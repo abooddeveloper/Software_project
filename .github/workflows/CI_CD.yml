@@ -82,3 +82,44 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose down --volumes
+
+  deploy:
+    name: local deployment (main only)
+    runs-on: ubuntu-latest
+    needs: [test, docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Deploy the previous commit as the running baseline
+        run: |
+          git fetch --depth 2 origin "$GITHUB_SHA"
+          git checkout --quiet HEAD~1 2>/dev/null || true
+          ./scripts/deploy-local.sh baseline || true
+          git checkout --quiet "$GITHUB_SHA"
+
+      - name: Deploy this commit with health check
+        run: ./scripts/deploy-local.sh "${GITHUB_SHA::7}"
+
+      - name: Rollback drill (deploy with a failing health check)
+        run: |
+          if HEALTH_URL=http://localhost:3000/api/v1/does-not-exist HEALTH_TIMEOUT_SECONDS=20 \
+            ./scripts/deploy-local.sh drill; then
+            echo "expected the drill deployment to fail" && exit 1
+          fi
+          running=$(docker inspect --format '{{.Config.Image}}' phase1-app)
+          echo "running after rollback: $running"
+          test "$running" = "paylink-app:${GITHUB_SHA::7}"
+          curl --fail --silent http://localhost:3000/api/v1/health
+
+      - name: Deployment log
+        if: always()
+        run: cat deployments.log || true
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down --volumes
