@@ -78,3 +78,12 @@ Feature modules are under `src/modules/` (`auth`, `accounts`, `wallet`, `ledger`
 `./scripts/deploy-local.sh [tag]` builds the app image as `paylink-app:<tag>` (default: the current commit), starts it next to PostgreSQL and the mock billers, and waits up to 90 s for `GET /api/v1/health`. If the new version never becomes healthy, the script starts the previously running image again, checks it, writes the outcome to `deployments.log` and exits with an error.
 
 On every push to `main`, the CI `deploy` job deploys the previous commit as a baseline, deploys the new commit with the health check, then runs a rollback drill: it deploys a build whose health check is pointed at a missing URL and asserts that the previous version is running and healthy afterwards.
+
+## Documentation
+
+- Requirements: [`docs/requirements.md`](docs/requirements.md); prompt log: [`docs/prompt-log.md`](docs/prompt-log.md)
+- Design (Phase 1 diagrams): [`docs/design/`](docs/design/)
+- Architecture: [design patterns and folder mapping](docs/architecture/design-patterns.md), [quality analysis](docs/architecture/quality-analysis.md), [NFR results](docs/architecture/nfr-measurements.md), [ElectroCo v2 change](docs/architecture/electroco-v2-change.md)
+- Decisions: [`docs/adr/`](docs/adr/)
+- Deployment comparison: [`docs/deployment/deployment-comparison.md`](docs/deployment/deployment-comparison.md)
+- API: Swagger UI at http://localhost:3000/api/v1/docs (37 endpoints)
