@@ -7,7 +7,7 @@ import { ApiExceptionFilter } from './shared/exceptions/api-exception.filter.js'
 import { RequestLoggingInterceptor } from './shared/common/request-logging.interceptor.js';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create(AppModule, { bufferLogs: true, rawBody: true });
   const logger = new Logger('Bootstrap');
 
   app.setGlobalPrefix('api/v1');

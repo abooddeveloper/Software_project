@@ -1,0 +1,7 @@
+{
+  "name": "mock-biller-topupnet",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" }
+}

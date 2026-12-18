@@ -55,6 +55,20 @@ Blocked accounts cannot log in (`403 ACCOUNT_BLOCKED`), and wallet/payment contr
 
 Wallet top-up records, the ledger posting, and audit information are committed atomically. The wallet event is published only after commit. Available balances are never changed directly by Wallet; `LedgerService` owns all financial postings.
 
+## Biller Integration and mock billers
+
+`docker compose up` also starts three mock billers, each in its own container (`mock-billers/`):
+
+| Biller    | Port | Protocol                     | Test data                                                                         |
+| --------- | ---- | ---------------------------- | --------------------------------------------------------------------------------- |
+| ElectroCo | 4001 | REST JSON                    | meters `12345` = 350.00, `67890` = 1200.50, `11111` = 75.25; other meters are 404 |
+| AquaCo    | 4002 | SOAP-style XML, 2-4 s        | accounts `123456` = 120.00, `234567` = 89.90, `999999` closed (`E101`)            |
+| TopUpNet  | 4003 | REST JSON + signed callbacks | numbers ending in `0000` fail (`TN_INVALID_MSISDN`); others succeed after ~3 s    |
+
+Switch a mock's failure mode at runtime with `curl -X POST localhost:4002/__admin/mode -d '{"mode":"down"}'` (`normal`, `refuse`, `slow`, `down`); `GET /health` reports the mode. TopUpNet signs callbacks with HMAC-SHA256 (`x-topupnet-signature`) and calls `POST /api/v1/biller-callbacks/topupnet`; set `TOPUPNET_DUPLICATE_CALLBACKS=true` to make it send each callback twice.
+
+Other modules use the `BILLER_GATEWAY` and `BILLER_CALLBACK_STREAM` tokens (`src/shared/interfaces/biller-gateway.interface.ts`). To add a biller, write a new `BillerAdapter` in `src/modules/biller-integration/infrastructure/adapters/` and add it to the `ADAPTERS` list in `biller-integration.module.ts`.
+
 ## Architecture
 
 Feature modules are under `src/modules/` (`auth`, `accounts`, `wallet`, `ledger`) and use presentation, application, domain, and infrastructure layers. Cross-cutting Nest infrastructure is under `src/shared/`. Shared integration contracts and ownership diagrams are in [`docs/design/contracts/`](docs/design/contracts/README.md).

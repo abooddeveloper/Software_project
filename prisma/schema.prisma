@@ -376,6 +376,21 @@ model BusinessSetting {
   @@map("business_settings")
 }
 
+/// Biller Integration module: received biller callbacks, unique per (biller, reference, outcome)
+/// so a repeated callback is stored and published only once.
+model BillerCallback {
+  id               String   @id @default(uuid()) @db.Uuid
+  billerCode       String   @map("biller_code") @db.VarChar(40)
+  paymentReference String   @map("payment_reference") @db.VarChar(80)
+  outcome          String   @db.VarChar(20)
+  billerReference  String?  @map("biller_reference") @db.VarChar(80)
+  payload          Json     @db.JsonB
+  receivedAt       DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  @@unique([billerCode, paymentReference, outcome], map: "biller_callbacks_biller_reference_outcome_key")
+  @@map("biller_callbacks")
+}
+
 enum NotificationChannel {
   SMS
   PUSH
