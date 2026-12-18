@@ -51,7 +51,7 @@ describe('RegistrationService', () => {
   it('creates a BASIC customer and provisions wallet ledger accounts within one transaction', async () => {
     const result = await service.register({
       name: 'Amina Hassan',
-      email: ' AMINA@Example.com ',
+      phone: '01012345678',
       password: 'correct horse battery staple',
     });
 
@@ -60,8 +60,7 @@ describe('RegistrationService', () => {
       expect.objectContaining({
         data: expect.objectContaining({
           name: 'Amina Hassan',
-          email: 'amina@example.com',
-          phone: null,
+          phone: '01012345678',
           role: UserRole.CUSTOMER,
           verificationLevel: VerificationLevel.BASIC,
           status: AccountStatus.ACTIVE,
@@ -89,16 +88,16 @@ describe('RegistrationService', () => {
     expect(JSON.stringify(tx.auditLog.create.mock.calls)).not.toContain(created.passwordHash);
   });
 
-  it('rejects duplicate normalized email before creating an account', async () => {
+  it('rejects duplicate normalized phone before creating an account', async () => {
     tx.user.findUnique.mockResolvedValue({ id: userId });
     await expect(
       service.register({
         name: 'Amina',
-        email: 'AMINA@example.com',
+        phone: '01012345678',
         password: 'correct horse battery staple',
       }),
     ).rejects.toMatchObject({
-      response: expect.objectContaining({ code: 'EMAIL_ALREADY_REGISTERED' }),
+      response: expect.objectContaining({ code: 'PHONE_ALREADY_REGISTERED' }),
     });
     expect(tx.user.create).not.toHaveBeenCalled();
     expect(tx.wallet.create).not.toHaveBeenCalled();

@@ -119,7 +119,7 @@ describe('JWT and account access integration', () => {
       .post('/api/v1/auth/register')
       .send({
         name: 'Amina Hassan',
-        email: 'amina@example.com',
+        phone: '01012345678',
         password: 'correct horse battery staple',
       })
       .expect(201)
@@ -131,29 +131,29 @@ describe('JWT and account access integration', () => {
       );
     expect(auth.register).toHaveBeenCalledWith({
       name: 'Amina Hassan',
-      email: 'amina@example.com',
+      phone: '01012345678',
       password: 'correct horse battery staple',
     });
   });
 
-  it('returns the shared duplicate-email error envelope from registration', async () => {
+  it('returns the shared duplicate-phone error envelope from registration', async () => {
     auth.register.mockRejectedValueOnce(
       new ConflictException({
-        code: 'EMAIL_ALREADY_REGISTERED',
-        message: 'An account with this email already exists',
+        code: 'PHONE_ALREADY_REGISTERED',
+        message: 'An account with this phone number already exists',
       }),
     );
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
       .send({
         name: 'Amina Hassan',
-        email: 'amina@example.com',
+        phone: '01012345678',
         password: 'correct horse battery staple',
       })
       .expect(409)
       .expect(({ body }) =>
         expect(body).toMatchObject({
-          code: 'EMAIL_ALREADY_REGISTERED',
+          code: 'PHONE_ALREADY_REGISTERED',
           statusCode: 409,
           path: '/api/v1/auth/register',
         }),
@@ -163,7 +163,7 @@ describe('JWT and account access integration', () => {
   it('validates registration DTO input before the application service', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
-      .send({ name: '', email: 'invalid', password: 'short', extra: true })
+      .send({ name: '', phone: 'invalid', password: 'short', extra: true })
       .expect(400);
     expect(auth.register).not.toHaveBeenCalled();
   });
@@ -177,7 +177,7 @@ describe('JWT and account access integration', () => {
     );
     await request(app.getHttpServer())
       .post('/api/v1/auth/login')
-      .send({ email: 'unknown@example.com', password: 'wrong-password' })
+      .send({ phone: '01012349999', password: 'wrong-password' })
       .expect(401)
       .expect(({ body }) => expect(body.code).toBe('INVALID_CREDENTIALS'));
   });
@@ -185,7 +185,7 @@ describe('JWT and account access integration', () => {
   it('returns the bearer token from a successful login endpoint', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/auth/login')
-      .send({ email: 'customer@example.com', password: 'correct horse battery staple' })
+      .send({ phone: '01012340001', password: 'correct horse battery staple' })
       .expect(200)
       .expect(({ body }) =>
         expect(body).toMatchObject({ accessToken: 'signed-token', tokenType: 'Bearer' }),

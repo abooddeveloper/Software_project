@@ -21,6 +21,7 @@ describe('AuthService', () => {
   };
   let service: AuthService;
   const accounts = {
+    findCredentialsByPhone: jest.fn(),
     findCredentialsByEmail: jest.fn(),
     recordSuccessfulLogin: jest.fn().mockResolvedValue(undefined),
     safeUser: jest.fn((account: typeof user) => ({
@@ -43,6 +44,7 @@ describe('AuthService', () => {
   });
 
   beforeEach(() => {
+    accounts.findCredentialsByPhone.mockResolvedValue(user);
     accounts.findCredentialsByEmail.mockResolvedValue(user);
     service = new AuthService(
       accounts as unknown as AccountsService,
@@ -54,10 +56,10 @@ describe('AuthService', () => {
 
   it('authenticates valid credentials and issues a JWT without exposing password hash', async () => {
     const result = await service.login({
-      email: ' AMINA@EXAMPLE.COM ',
+      phone: '01012340001',
       password: 'correct horse battery staple',
     });
-    expect(accounts.findCredentialsByEmail).toHaveBeenCalledWith('amina@example.com');
+    expect(accounts.findCredentialsByPhone).toHaveBeenCalledWith('01012340001');
     expect(jwt.signAsync).toHaveBeenCalledWith({ sub: user.id, role: UserRole.CUSTOMER });
     expect(result).toMatchObject({
       accessToken: 'signed-token',
@@ -76,9 +78,9 @@ describe('AuthService', () => {
     ['unknown email', null, 'correct horse battery staple'],
     ['wrong password', user, 'not the password'],
   ])('returns the same invalid credentials error for %s', async (_case, account, password) => {
-    accounts.findCredentialsByEmail.mockResolvedValue(account);
+    accounts.findCredentialsByPhone.mockResolvedValue(account);
     await expect(
-      service.login({ email: 'amina@example.com', password: password as string }),
+      service.login({ phone: '01012340001', password: password as string }),
     ).rejects.toMatchObject({ response: expect.objectContaining({ code: 'INVALID_CREDENTIALS' }) });
     expect(accounts.recordSuccessfulLogin).not.toHaveBeenCalled();
   });

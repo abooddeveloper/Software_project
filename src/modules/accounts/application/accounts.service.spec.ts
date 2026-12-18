@@ -63,12 +63,12 @@ describe('AccountsService account status policy', () => {
         data: expect.objectContaining({
           actorUserId: actor.userId,
           action: 'ACCOUNT_BLOCKED',
-          reason: 'Account status changed by authorized operator',
+          reason: 'Suspected account abuse',
           requestId: 'a1dcb62f-1e74-4fc0-8a63-8bd9f5a3b222',
         }),
       }),
     );
-    expect(JSON.stringify(tx.auditLog.create.mock.calls)).not.toContain('Suspected account abuse');
+    expect(JSON.stringify(tx.auditLog.create.mock.calls)).toContain('Suspected account abuse');
   });
 
   it('prevents Support from changing privileged accounts', async () => {

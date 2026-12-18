@@ -41,6 +41,8 @@ import type {
   RefundCompletedPaymentCommand,
   WalletOperationResult,
   WalletFinancialEvent,
+  FundAgentWalletCommand,
+  AgentWalletFundingResult,
 } from '../../../shared/interfaces/wallet-public-service.interface.js';
 import { WalletEventBus } from './wallet-event-bus.service.js';
 import { SimulatedCardTopUpProvider } from './simulated-card-top-up.provider.js';
@@ -174,7 +176,10 @@ export class WalletService implements WalletServiceContract {
         message: 'Top-ups can only credit a customer wallet',
       });
     }
-    if (recipient.status !== AccountStatus.ACTIVE) {
+    if (
+      recipient.status !== AccountStatus.ACTIVE &&
+      command.method === WalletTopUpMethod.SIMULATED_CARD
+    ) {
       throw new ForbiddenException({
         code: 'ACCOUNT_BLOCKED',
         message: 'Blocked accounts cannot receive top-ups',
@@ -194,6 +199,12 @@ export class WalletService implements WalletServiceContract {
         sourceAgentWalletId: sourceAgentWallet?.id,
         method: command.method,
       });
+      if (existing.status === WalletTopUpStatus.DECLINED) {
+        throw new ConflictException({
+          code: 'CARD_DECLINED',
+          message: 'The simulated card authorization was declined',
+        });
+      }
       return this.toTopUpResult(existing, 'ALREADY_POSTED');
     }
 
@@ -215,6 +226,49 @@ export class WalletService implements WalletServiceContract {
         ? await this.simulatedCard.authorize({ cardToken: command.cardToken!, businessReference })
         : undefined;
     if (authorization && !authorization.approved) {
+      const declined = await this.prisma.$transaction(async (tx) => {
+        const record = await tx.walletTopUp.create({
+          data: {
+            walletId: recipientWallet.id,
+            sourceAgentWalletId: null,
+            actorUserId: actor.userId,
+            method: WalletTopUpMethod.SIMULATED_CARD,
+            status: WalletTopUpStatus.PENDING,
+            amount,
+            currency: CurrencyCode.EGP,
+            businessReference,
+            idempotencyKey,
+            requestHash: '0'.repeat(64),
+            providerReference: authorization.providerReference,
+          },
+        });
+        const declinedRecord = await tx.walletTopUp.update({
+          where: { id: record.id },
+          data: {
+            status: WalletTopUpStatus.DECLINED,
+            declineCode: authorization.declineCode,
+            completedAt: new Date(),
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            actorUserId: actor.userId,
+            action: 'WALLET_TOP_UP_DECLINED',
+            entityType: 'WALLET_TOP_UP',
+            entityId: declinedRecord.id,
+            reason: 'Simulated card authorization declined',
+            after: {
+              walletId: recipientWallet.id,
+              amount: amount.toFixed(2),
+              method: WalletTopUpMethod.SIMULATED_CARD,
+              declineCode: authorization.declineCode,
+              businessReference,
+            },
+          },
+        });
+        return declinedRecord;
+      });
+      void declined;
       throw new ConflictException({
         code: 'CARD_DECLINED',
         message: 'The simulated card authorization was declined',
@@ -255,12 +309,23 @@ export class WalletService implements WalletServiceContract {
     let created: { topUp: WalletTopUpRecord; ledgerTransactionId: string };
     try {
       created = await this.prisma.$transaction(async (tx) => {
-        for (const accountId of [actor.userId, recipient.userId].sort()) {
-          await this.accounts.lockActiveWalletAccount(
-            tx,
-            accountId,
-            accountId === actor.userId ? actor.role : UserRole.CUSTOMER,
-          );
+        await this.accounts.lockActiveWalletAccount(tx, actor.userId, actor.role);
+        if (command.method === WalletTopUpMethod.SIMULATED_CARD) {
+          await this.accounts.lockActiveWalletAccount(tx, recipient.userId, UserRole.CUSTOMER);
+        }
+        if (command.method === WalletTopUpMethod.AGENT_CASH) {
+          const agentBalances = await this.ledger.getWalletBalances(sourceAgentWallet!.id, tx);
+          if (new Prisma.Decimal(agentBalances.available.amount).lt(amount)) {
+            throw new ConflictException({
+              code: 'INSUFFICIENT_FUNDS',
+              message: 'The agent wallet does not have enough available funds',
+              details: {
+                required: amount.toFixed(2),
+                available: agentBalances.available.amount,
+                currency: 'EGP',
+              },
+            });
+          }
         }
         const ledgerResult = await this.ledger.postInTransaction(tx, ledgerCommand);
         const pending = await tx.walletTopUp.create({
@@ -349,6 +414,117 @@ export class WalletService implements WalletServiceContract {
       { ...created.topUp, ledgerTransactionId: created.ledgerTransactionId },
       'POSTED',
     );
+  }
+
+  async fundAgentWallet(
+    command: FundAgentWalletCommand,
+  ): Promise<AgentWalletFundingResult> {
+    const amount = this.parseAmount(command.amount);
+    const idempotencyKey = command.idempotencyKey.trim();
+    if (!idempotencyKey || idempotencyKey.length > 160) {
+      throw this.badRequest(
+        'INVALID_IDEMPOTENCY_KEY',
+        'An idempotency key of at most 160 characters is required',
+      );
+    }
+    const actor = await this.accounts.findPrincipalById(command.actorUserId);
+    if (!actor || actor.status !== AccountStatus.ACTIVE || actor.role !== UserRole.AGENT) {
+      throw new ForbiddenException({
+        code: 'AGENT_FUNDING_NOT_ALLOWED',
+        message: 'Only an active agent can fund their own wallet',
+      });
+    }
+    const wallet = await this.findWalletForUser(actor.userId);
+    const accounts = await this.ledger.getWalletLedgerAccounts(wallet.id);
+    const businessReference = `AGENT_FUND:${idempotencyKey}`;
+    const existing = await this.ledger.getTransaction(businessReference);
+    if (existing) {
+      if (
+        existing.metadata?.agentUserId !== actor.userId ||
+        existing.metadata?.walletId !== wallet.id ||
+        existing.metadata?.amount !== amount.toFixed(2) ||
+        existing.metadata?.idempotencyKey !== idempotencyKey
+      ) {
+        throw new ConflictException({
+          code: 'IDEMPOTENCY_KEY_REUSED',
+          message: 'This idempotency key was used for a different agent funding request',
+        });
+      }
+      const balances = await this.ledger.getWalletBalances(wallet.id);
+      return {
+        walletId: wallet.id,
+        ledgerTransactionId: existing.transactionId,
+        businessReference,
+        amount: { amount: amount.toFixed(2), currency: 'EGP' },
+        status: 'ALREADY_POSTED',
+        available: balances.available,
+        held: balances.held,
+        createdAt: existing.postedAt,
+      };
+    }
+    const fundingAccountId = await this.ledger.getSystemLedgerAccountId(
+      LedgerAccountCategory.SYSTEM_FUNDING,
+      'GENERAL',
+    );
+    const posted = await this.prisma.$transaction(async (tx) => {
+      await this.accounts.lockActiveWalletAccount(tx, actor.userId, UserRole.AGENT);
+      const result = await this.ledger.postInTransaction(tx, {
+        type: LedgerTransactionType.ADJUSTMENT,
+        businessReference,
+        idempotencyKey,
+        description: 'Simulated agent wallet funding',
+        actorUserId: actor.userId,
+        metadata: {
+          fundingKind: 'AGENT_WALLET',
+          agentUserId: actor.userId,
+          walletId: wallet.id,
+          amount: amount.toFixed(2),
+          idempotencyKey,
+        },
+        entries: [
+          {
+            accountId: fundingAccountId,
+            category: LedgerAccountCategory.SYSTEM_FUNDING,
+            side: LedgerSide.DEBIT,
+            amount: { amount: amount.toFixed(2), currency: 'EGP' },
+          },
+          {
+            accountId: accounts.availableAccountId,
+            category: LedgerAccountCategory.AGENT_AVAILABLE,
+            ownerId: actor.userId,
+            side: LedgerSide.CREDIT,
+            amount: { amount: amount.toFixed(2), currency: 'EGP' },
+          },
+        ],
+      });
+      await tx.auditLog.create({
+        data: {
+          actorUserId: actor.userId,
+          action: 'AGENT_WALLET_FUNDED',
+          entityType: 'WALLET',
+          entityId: wallet.id,
+          reason: 'Simulated system funding credited to agent wallet',
+          after: {
+            walletId: wallet.id,
+            amount: amount.toFixed(2),
+            businessReference,
+            ledgerTransactionId: result.transactionId,
+          },
+        },
+      });
+      return result;
+    });
+    const balances = await this.ledger.getWalletBalances(wallet.id);
+    return {
+      walletId: wallet.id,
+      ledgerTransactionId: posted.transactionId,
+      businessReference,
+      amount: { amount: amount.toFixed(2), currency: 'EGP' },
+      status: 'POSTED',
+      available: balances.available,
+      held: balances.held,
+      createdAt: posted.postedAt,
+    };
   }
 
   async holdFunds(command: HoldFundsCommand): Promise<WalletOperationResult> {
@@ -482,7 +658,7 @@ export class WalletService implements WalletServiceContract {
     const paymentReference = this.parseReference(command.paymentReference, 'payment reference');
     const hold = await this.findHold(paymentReference);
     const accounts = await this.ledger.getWalletLedgerAccounts(hold.walletId);
-    this.assertOwnerActor(command.actorUserId, accounts.userId);
+    await this.assertSettlementActor(hold, command.actorUserId);
     const idempotencyKey = this.idempotencyKey(
       command.idempotencyKey,
       `CAPTURE:${paymentReference}`,
@@ -505,7 +681,6 @@ export class WalletService implements WalletServiceContract {
         )
       : undefined;
     const result = await this.prisma.$transaction(async (tx) => {
-      await this.accounts.lockActiveWalletAccount(tx, accounts.userId, accounts.role);
       const current = await tx.walletHold.findUnique({ where: { paymentReference } });
       if (!current) throw this.holdNotFound();
       if (current.status === WalletHoldStatus.CAPTURED && current.captureLedgerTransactionId) {
@@ -614,13 +789,12 @@ export class WalletService implements WalletServiceContract {
     const reason = this.parseDescription(command.reason, 'Payment failed');
     const hold = await this.findHold(paymentReference);
     const accounts = await this.ledger.getWalletLedgerAccounts(hold.walletId);
-    this.assertOwnerActor(command.actorUserId, accounts.userId);
+    await this.assertSettlementActor(hold, command.actorUserId);
     const idempotencyKey = this.idempotencyKey(
       command.idempotencyKey,
       `RELEASE:${paymentReference}`,
     );
     const result = await this.prisma.$transaction(async (tx) => {
-      await this.accounts.lockActiveWalletAccount(tx, accounts.userId, accounts.role);
       const current = await tx.walletHold.findUnique({ where: { paymentReference } });
       if (!current) throw this.holdNotFound();
       if (current.status === WalletHoldStatus.RELEASED && current.releaseLedgerTransactionId)
@@ -783,12 +957,7 @@ export class WalletService implements WalletServiceContract {
       });
 
     const refundResult = await this.prisma.$transaction(async (tx) => {
-      for (const [userId, role] of [
-        [accounts.userId, accounts.role],
-        [approver.userId, UserRole.SUPPORT],
-      ].sort(([a], [b]) => String(a).localeCompare(String(b)))) {
-        await this.accounts.lockActiveWalletAccount(tx, String(userId), role as UserRole);
-      }
+      await this.accounts.lockActiveWalletAccount(tx, approver.userId, UserRole.SUPPORT);
       const latestHold = await tx.walletHold.findUnique({ where: { paymentReference } });
       if (!latestHold || latestHold.status !== WalletHoldStatus.CAPTURED)
         throw new ConflictException({
@@ -1041,6 +1210,17 @@ export class WalletService implements WalletServiceContract {
     }
   }
 
+  private async assertSettlementActor(
+    hold: WalletHoldRecord,
+    actorUserId: string,
+  ): Promise<void> {
+    if (hold.initiatedByUserId === actorUserId) return;
+    throw new ForbiddenException({
+      code: 'WALLET_SETTLEMENT_ACTOR_NOT_AUTHORIZED',
+      message: 'Only the hold owner may settle this hold',
+    });
+  }
+
   private availableCategory(role: UserRole): LedgerAccountCategory {
     return role === UserRole.AGENT
       ? LedgerAccountCategory.AGENT_AVAILABLE
@@ -1184,6 +1364,9 @@ export class WalletService implements WalletServiceContract {
         code: 'IDEMPOTENCY_KEY_REUSED',
         message: 'This idempotency key was used for a different top-up request',
       });
+    }
+    if (topUp.status === WalletTopUpStatus.DECLINED) {
+      return;
     }
     if (topUp.status !== WalletTopUpStatus.APPROVED || !topUp.ledgerTransactionId) {
       throw new ConflictException({

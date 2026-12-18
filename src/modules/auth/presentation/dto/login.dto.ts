@@ -1,11 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsString, MaxLength } from 'class-validator';
+import { IsString, Matches, MaxLength } from 'class-validator';
 
 export class LoginDto {
-  @ApiProperty({ example: 'amina@example.com' })
-  @IsEmail()
-  @MaxLength(320)
-  email!: string;
+  @ApiProperty({ example: '01012345678', pattern: '^01[0125]\\d{8}$' })
+  @IsString()
+  @Matches(/^01[0125]\d{8}$/)
+  phone!: string;
 
   @ApiProperty({ format: 'password' })
   @IsString()

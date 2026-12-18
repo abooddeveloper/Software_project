@@ -256,6 +256,61 @@ describe('WalletService', () => {
     expect(f.ledger.postInTransaction).not.toHaveBeenCalled();
   });
 
+  it('returns CARD_DECLINED without posting or creating an approved top-up', async () => {
+    const f = fixture();
+    f.prisma.wallet.findUnique.mockResolvedValue({ id: 'wallet-customer' });
+    f.simulatedCard.authorize.mockResolvedValue({
+      approved: false,
+      providerReference: 'SIM-CARD-DECLINED',
+      declineCode: 'CARD_DECLINED',
+    });
+    await expect(
+      f.service.topUp({
+        actorUserId: customer.userId,
+        actorRole: UserRole.CUSTOMER,
+        method: WalletTopUpMethod.SIMULATED_CARD,
+        amount: '10.00',
+        idempotencyKey: 'declined-card',
+        cardToken: 'tok_decline',
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: expect.objectContaining({ code: 'CARD_DECLINED' }),
+    });
+    expect(f.ledger.postInTransaction).not.toHaveBeenCalled();
+  });
+
+  it('returns INSUFFICIENT_FUNDS with HTTP 409 and no ledger or audit write', async () => {
+    const f = fixture();
+    f.prisma.wallet.findUnique.mockImplementation(({ where }: { where: { userId: string } }) =>
+      Promise.resolve({ id: where.userId === agent.userId ? 'wallet-agent' : 'wallet-customer' }),
+    );
+    f.ledger.getWalletBalances.mockResolvedValue({
+      walletId: 'wallet-agent',
+      userId: agent.userId,
+      available: { amount: '0.00', currency: 'EGP' },
+      held: { amount: '0.00', currency: 'EGP' },
+      total: { amount: '0.00', currency: 'EGP' },
+      currency: 'EGP',
+      asOf: '2026-12-18T00:00:00.000Z',
+    });
+    await expect(
+      f.service.topUp({
+        actorUserId: agent.userId,
+        actorRole: UserRole.AGENT,
+        method: WalletTopUpMethod.AGENT_CASH,
+        amount: '10.00',
+        idempotencyKey: 'agent-no-funds',
+        customerUserId: customer.userId,
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      response: expect.objectContaining({ code: 'INSUFFICIENT_FUNDS' }),
+    });
+    expect(f.ledger.postInTransaction).not.toHaveBeenCalled();
+    expect(f.tx.auditLog.create).not.toHaveBeenCalled();
+  });
+
   it('rejects agent-cash top-ups from non-agent principals', async () => {
     const f = fixture();
     await expect(

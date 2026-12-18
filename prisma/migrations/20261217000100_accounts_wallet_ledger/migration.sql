@@ -610,7 +610,8 @@ BEGIN
     IF tx_reference IS DISTINCT FROM NEW."business_reference"
        OR tx_idempotency_key IS DISTINCT FROM NEW."idempotency_key"
        OR tx_request_hash IS DISTINCT FROM NEW."request_hash"
-       OR tx_type IS DISTINCT FROM CASE WHEN NEW."method" = 'SIMULATED_CARD' THEN 'CARD_TOP_UP'::"LedgerTransactionType" ELSE 'AGENT_CASH_TOP_UP'::"LedgerTransactionType" END THEN
+       OR (NEW."method" = 'SIMULATED_CARD' AND tx_type IS DISTINCT FROM 'CARD_TOP_UP'::"LedgerTransactionType")
+       OR (NEW."method" = 'AGENT_CASH' AND tx_type IS DISTINCT FROM 'AGENT_CASH_TOP_UP'::"LedgerTransactionType") THEN
         RAISE EXCEPTION 'top-up ledger transaction type/reference mismatch' USING ERRCODE = '23514';
     END IF;
 

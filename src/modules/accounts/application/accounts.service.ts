@@ -14,6 +14,10 @@ export type UserWithCredentials = Prisma.UserGetPayload<Record<string, never>>;
 export class AccountsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  findCredentialsByPhone(phone: string): Promise<UserWithCredentials | null> {
+    return this.prisma.user.findUnique({ where: { phone } });
+  }
+
   findCredentialsByEmail(email: string): Promise<UserWithCredentials | null> {
     return this.prisma.user.findUnique({ where: { email } });
   }
@@ -29,6 +33,10 @@ export class AccountsService {
         after: { outcome: 'SUCCESS' },
       },
     });
+  }
+
+  async phoneExists(tx: Prisma.TransactionClient, phone: string): Promise<boolean> {
+    return (await tx.user.findUnique({ where: { phone }, select: { id: true } })) !== null;
   }
 
   async emailExists(tx: Prisma.TransactionClient, email: string): Promise<boolean> {
@@ -71,6 +79,7 @@ export class AccountsService {
           role: true,
           verificationLevel: true,
           status: true,
+          phone: true,
         },
       })
       .then(
@@ -82,20 +91,21 @@ export class AccountsService {
             role: user.role,
             verificationLevel: user.verificationLevel,
             status: user.status,
+            phone: user.phone,
           },
       );
   }
 
   createUser(
     tx: Prisma.TransactionClient,
-    input: { name: string; email: string; passwordHash: string },
+    input: { name: string; phone: string; email?: string; passwordHash: string },
   ): Promise<UserWithCredentials> {
     return tx.user.create({
       data: {
         name: input.name.trim(),
-        email: input.email,
+        phone: input.phone,
+        ...(input.email ? { email: input.email } : {}),
         passwordHash: input.passwordHash,
-        phone: null,
         role: UserRole.CUSTOMER,
         verificationLevel: VerificationLevel.BASIC,
         status: AccountStatus.ACTIVE,
@@ -174,7 +184,10 @@ export class AccountsService {
         where: { id: targetUserId },
         data: {
           status,
-          blockReason: status === AccountStatus.BLOCKED ? cleanReason : null,
+          blockReason:
+            status === AccountStatus.BLOCKED
+              ? cleanReason
+              : target.blockReason ?? 'Account unblocked',
           blockedUntil: null,
         },
       });
@@ -184,10 +197,13 @@ export class AccountsService {
           action: status === AccountStatus.BLOCKED ? 'ACCOUNT_BLOCKED' : 'ACCOUNT_UNBLOCKED',
           entityType: 'USER',
           entityId: updated.id,
-          reason: 'Account status changed by authorized operator',
+          reason:
+            status === AccountStatus.BLOCKED
+              ? cleanReason
+              : (target.blockReason ?? 'Account status changed by authorized operator'),
           requestId: this.safeRequestId(requestId),
-          before: { status: target.status },
-          after: { status: updated.status },
+          before: { status: target.status, blockReason: target.blockReason },
+          after: { status: updated.status, blockReason: updated.blockReason },
         },
       });
       return this.safeUser(updated);
@@ -204,13 +220,14 @@ export class AccountsService {
   safeUser(
     user: Pick<
       UserWithCredentials,
-      'id' | 'name' | 'email' | 'role' | 'verificationLevel' | 'status' | 'createdAt' | 'updatedAt'
+      'id' | 'name' | 'email' | 'phone' | 'role' | 'verificationLevel' | 'status' | 'createdAt' | 'updatedAt'
     >,
   ): Record<string, unknown> {
     return {
       userId: user.id,
       name: user.name,
       email: user.email,
+      phone: user.phone,
       role: user.role,
       verificationLevel: user.verificationLevel,
       status: user.status,

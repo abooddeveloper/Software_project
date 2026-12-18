@@ -1,5 +1,4 @@
-import { randomBytes, scrypt as scryptCallback } from 'node:crypto';
-import { promisify } from 'node:util';
+import * as argon2 from 'argon2';
 import {
   AccountStatus,
   CurrencyCode,
@@ -9,13 +8,10 @@ import {
   VerificationLevel,
 } from '@prisma/client';
 
-const scrypt = promisify(scryptCallback);
 const prisma = new PrismaClient();
 
 async function hashPassword(password) {
-  const salt = randomBytes(16).toString('hex');
-  const derivedKey = await scrypt(password, salt, 64);
-  return `scrypt$${salt}$${Buffer.from(derivedKey).toString('hex')}`;
+  return argon2.hash(password, { type: argon2.argon2id });
 }
 
 const userSeeds = [
@@ -94,6 +90,8 @@ async function main() {
         },
         update: {
           name: seed.name,
+          phone: seed.phone,
+          passwordHash,
           role: seed.role,
           verificationLevel: seed.verificationLevel,
         },

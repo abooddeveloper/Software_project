@@ -19,6 +19,10 @@ import { TopUpResponseDto } from './dto/top-up-response.dto.js';
 import { WalletBalanceResponseDto } from './dto/wallet-balance-response.dto.js';
 import { WalletHistoryQueryDto } from './dto/wallet-history-query.dto.js';
 import { WalletTransactionResponseDto } from './dto/wallet-transaction-response.dto.js';
+import { Roles } from '../../../shared/decorators/roles.decorator.js';
+import { RolesGuard } from '../../../shared/guards/roles.guard.js';
+import { UserRole } from '@prisma/client';
+import { AgentWalletFundingDto } from './dto/agent-wallet-funding.dto.js';
 
 @ApiTags('wallet')
 @ApiBearerAuth()
@@ -69,6 +73,21 @@ export class WalletController {
       idempotencyKey: body.idempotencyKey,
       cardToken: body.cardToken,
       customerUserId: body.customerUserId,
+    });
+  }
+
+  @Post('agent-funding')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.AGENT)
+  @ApiOperation({
+    summary: 'Fund the authenticated agent wallet through the simulated system funding source',
+  })
+  @ApiCreatedResponse({ description: 'Agent wallet funded with an auditable balanced ledger posting' })
+  fundAgentWallet(@CurrentUser() user: AuthenticatedUser, @Body() body: AgentWalletFundingDto) {
+    return this.wallet.fundAgentWallet({
+      actorUserId: user.userId,
+      amount: body.amount,
+      idempotencyKey: body.idempotencyKey,
     });
   }
 }

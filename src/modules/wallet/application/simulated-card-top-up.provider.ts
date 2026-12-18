@@ -6,9 +6,19 @@ export class SimulatedCardTopUpProvider {
   async authorize(input: {
     cardToken: string;
     businessReference: string;
-  }): Promise<{ approved: true; providerReference: string }> {
+  }): Promise<
+    | { approved: true; providerReference: string }
+    | { approved: false; providerReference: string; declineCode: 'CARD_DECLINED' }
+  > {
     // This local simulation never contacts a payment network or stores card data.
-    void input.cardToken;
+    const normalized = input.cardToken.trim().toLowerCase();
+    if (normalized.includes('decline') || normalized === 'tok_card_declined') {
+      return {
+        approved: false,
+        providerReference: `SIM-CARD-${randomUUID()}`,
+        declineCode: 'CARD_DECLINED',
+      };
+    }
     return {
       approved: true,
       providerReference: `SIM-CARD-${randomUUID()}`,

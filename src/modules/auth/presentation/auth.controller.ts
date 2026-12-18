@@ -12,13 +12,13 @@ export class AuthController {
   @Post('register')
   @ApiOperation({ summary: 'Register a customer and atomically provision wallet ledger accounts' })
   @ApiResponse({ status: 201, description: 'Customer account and wallet created' })
-  @ApiResponse({ status: 409, description: 'Email already registered' })
+  @ApiResponse({ status: 409, description: 'Phone number already registered or invalid name/phone' })
   register(@Body() body: RegisterDto): Promise<Record<string, unknown>> {
     return this.auth.register(body);
   }
 
   @Post('login')
-  @ApiOperation({ summary: 'Authenticate by email and password' })
+  @ApiOperation({ summary: 'Authenticate by Egyptian phone number and password' })
   @HttpCode(HttpStatus.OK)
   @ApiResponse({ status: 200, description: 'Bearer access token and safe user summary' })
   @ApiResponse({ status: 401, description: 'Invalid credentials' })

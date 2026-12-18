@@ -62,6 +62,23 @@ export interface TopUpResult {
   createdAt: string;
 }
 
+export interface FundAgentWalletCommand {
+  actorUserId: string;
+  amount: string;
+  idempotencyKey: string;
+}
+
+export interface AgentWalletFundingResult {
+  walletId: string;
+  ledgerTransactionId: string;
+  businessReference: string;
+  amount: MoneyDto;
+  status: 'POSTED' | 'ALREADY_POSTED';
+  available: MoneyDto;
+  held: MoneyDto;
+  createdAt: string;
+}
+
 export interface HoldFundsCommand {
   actorUserId: string;
   walletId?: string;
@@ -152,6 +169,7 @@ export interface WalletService {
   captureHold(command: CaptureHoldCommand): Promise<WalletOperationResult>;
   releaseHold(command: ReleaseHoldCommand): Promise<WalletOperationResult>;
   refundCompletedPayment(command: RefundCompletedPaymentCommand): Promise<WalletOperationResult>;
+  fundAgentWallet(command: FundAgentWalletCommand): Promise<AgentWalletFundingResult>;
 }
 
 /** Payment owns payment state: call capture only after COMPLETED, release only after
