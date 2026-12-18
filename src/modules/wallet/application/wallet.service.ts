@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   Inject,
   BadRequestException,
@@ -123,13 +123,15 @@ export class WalletService implements WalletServiceContract {
 
   async topUp(command: TopUpCommand): Promise<TopUpResult> {
     const amount = this.parseAmount(command.amount);
-    const idempotencyKey = command.idempotencyKey.trim();
-    if (!idempotencyKey || idempotencyKey.length > 160) {
+    const clientKey = command.idempotencyKey.trim();
+    if (!clientKey || clientKey.length > 160) {
       throw new BadRequestException({
         code: 'INVALID_IDEMPOTENCY_KEY',
         message: 'An idempotency key of at most 160 characters is required',
       });
     }
+    // Client keys are only unique per caller; scope them so two users can reuse the same key.
+    const idempotencyKey = this.scopeIdempotencyKey(command.actorUserId, clientKey);
     if (command.method === WalletTopUpMethod.SIMULATED_CARD) {
       if (
         command.actorRole !== UserRole.CUSTOMER ||
@@ -416,17 +418,16 @@ export class WalletService implements WalletServiceContract {
     );
   }
 
-  async fundAgentWallet(
-    command: FundAgentWalletCommand,
-  ): Promise<AgentWalletFundingResult> {
+  async fundAgentWallet(command: FundAgentWalletCommand): Promise<AgentWalletFundingResult> {
     const amount = this.parseAmount(command.amount);
-    const idempotencyKey = command.idempotencyKey.trim();
-    if (!idempotencyKey || idempotencyKey.length > 160) {
+    const clientKey = command.idempotencyKey.trim();
+    if (!clientKey || clientKey.length > 160) {
       throw this.badRequest(
         'INVALID_IDEMPOTENCY_KEY',
         'An idempotency key of at most 160 characters is required',
       );
     }
+    const idempotencyKey = this.scopeIdempotencyKey(command.actorUserId, `AGENT_FUND:${clientKey}`);
     const actor = await this.accounts.findPrincipalById(command.actorUserId);
     if (!actor || actor.status !== AccountStatus.ACTIVE || actor.role !== UserRole.AGENT) {
       throw new ForbiddenException({
@@ -443,7 +444,7 @@ export class WalletService implements WalletServiceContract {
         existing.metadata?.agentUserId !== actor.userId ||
         existing.metadata?.walletId !== wallet.id ||
         existing.metadata?.amount !== amount.toFixed(2) ||
-        existing.metadata?.idempotencyKey !== idempotencyKey
+        existing.metadata?.idempotencyKey !== clientKey
       ) {
         throw new ConflictException({
           code: 'IDEMPOTENCY_KEY_REUSED',
@@ -479,7 +480,7 @@ export class WalletService implements WalletServiceContract {
           agentUserId: actor.userId,
           walletId: wallet.id,
           amount: amount.toFixed(2),
-          idempotencyKey,
+          idempotencyKey: clientKey,
         },
         entries: [
           {
@@ -1196,6 +1197,11 @@ export class WalletService implements WalletServiceContract {
     return key;
   }
 
+  private scopeIdempotencyKey(actorUserId: string, clientKey: string): string {
+    const digest = createHash('sha256').update(clientKey).digest('hex');
+    return `${actorUserId}:${digest}`;
+  }
+
   private assertCurrency(currency: string): void {
     if (currency !== CurrencyCode.EGP)
       throw this.badRequest('UNSUPPORTED_CURRENCY', 'Only EGP wallet operations are supported');
@@ -1210,10 +1216,7 @@ export class WalletService implements WalletServiceContract {
     }
   }
 
-  private async assertSettlementActor(
-    hold: WalletHoldRecord,
-    actorUserId: string,
-  ): Promise<void> {
+  private async assertSettlementActor(hold: WalletHoldRecord, actorUserId: string): Promise<void> {
     if (hold.initiatedByUserId === actorUserId) return;
     throw new ForbiddenException({
       code: 'WALLET_SETTLEMENT_ACTOR_NOT_AUTHORIZED',
