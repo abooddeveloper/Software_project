@@ -103,3 +103,38 @@ describe('AccountsService account status policy', () => {
     );
   });
 });
+
+describe('AccountsService.applyVelocityBlock', () => {
+  const userId = 'b7caadfd-475f-4e91-bf3d-478f9d6938f8';
+  const tx = {
+    user: { findUnique: jest.fn(), update: jest.fn() },
+    auditLog: { create: jest.fn() },
+  };
+  const prisma = { $transaction: jest.fn((work: (txArg: typeof tx) => unknown) => work(tx)) };
+  const service = new AccountsService(prisma as unknown as PrismaService);
+
+  it('sets blocked_until and writes a system audit record', async () => {
+    tx.user.findUnique.mockResolvedValue({ blockedUntil: null });
+    const until = new Date('2026-12-18T10:10:00.000Z');
+    await service.applyVelocityBlock(userId, until, 'Velocity rule');
+    expect(tx.user.update).toHaveBeenCalledWith({
+      where: { id: userId },
+      data: { blockedUntil: until },
+    });
+    expect(tx.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        actorUserId: null,
+        action: 'ACCOUNT_VELOCITY_BLOCKED',
+        entityId: userId,
+        after: { blockedUntil: until.toISOString() },
+      }),
+    });
+  });
+
+  it('fails for an unknown account', async () => {
+    tx.user.findUnique.mockResolvedValue(null);
+    await expect(service.applyVelocityBlock(userId, new Date(), 'Velocity rule')).rejects.toThrow(
+      'Account not found',
+    );
+  });
+});
