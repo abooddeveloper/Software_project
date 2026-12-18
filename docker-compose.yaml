@@ -1,6 +1,7 @@
 
 services:
   app:
+    image: paylink-app:${APP_TAG:-latest}
     build:
       context: .
       dockerfile: dockerfile

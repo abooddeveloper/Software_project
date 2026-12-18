@@ -72,3 +72,9 @@ Other modules use the `BILLER_GATEWAY` and `BILLER_CALLBACK_STREAM` tokens (`src
 ## Architecture
 
 Feature modules are under `src/modules/` (`auth`, `accounts`, `wallet`, `ledger`) and use presentation, application, domain, and infrastructure layers. Cross-cutting Nest infrastructure is under `src/shared/`. Shared integration contracts and ownership diagrams are in [`docs/design/contracts/`](docs/design/contracts/README.md).
+
+## Local deployment with rollback
+
+`./scripts/deploy-local.sh [tag]` builds the app image as `paylink-app:<tag>` (default: the current commit), starts it next to PostgreSQL and the mock billers, and waits up to 90 s for `GET /api/v1/health`. If the new version never becomes healthy, the script starts the previously running image again, checks it, writes the outcome to `deployments.log` and exits with an error.
+
+On every push to `main`, the CI `deploy` job deploys the previous commit as a baseline, deploys the new commit with the health check, then runs a rollback drill: it deploys a build whose health check is pointed at a missing URL and asserts that the previous version is running and healthy afterwards.
