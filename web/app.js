@@ -108,6 +108,15 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 
+const visible = (kids) => kids.flat().filter((k) => k !== null && k !== undefined && k !== false);
+// replaceChildren/append would print "null" for skipped optional parts, so filter them out.
+function replaceKids(el, ...kids) {
+  el.replaceChildren(...visible(kids));
+}
+function appendKids(el, ...kids) {
+  el.append(...visible(kids));
+}
+
 let toastTimer;
 function toast(message, isError = false) {
   toastEl.className = isError ? 'error' : '';
@@ -118,7 +127,7 @@ function toast(message, isError = false) {
 
 function statusBadge(status) {
   const kind =
-    status === 'COMPLETED' || status === 'SENT' || status === 'ACTIVE'
+    status === 'COMPLETED' || status === 'DELIVERED' || status === 'ACTIVE'
       ? 'ok'
       : ['FAILED', 'REJECTED', 'BLOCKED'].includes(status)
         ? 'bad'
@@ -215,7 +224,7 @@ let pollTimer = null;
 function route() {
   clearTimeout(pollTimer);
   const bar = document.getElementById('bar');
-  main.replaceChildren();
+  replaceKids(main);
   if (!session) {
     bar.hidden = true;
     signInView();
@@ -339,7 +348,8 @@ function signInView() {
       route();
       main.focus();
     });
-    panel.replaceChildren(
+    replaceKids(
+      panel,
       h('h1', { id: 'auth-title' }, mode === 'signin' ? 'Sign in' : 'Create your account'),
       form,
       h(
@@ -364,7 +374,8 @@ function signInView() {
     );
   }
   render();
-  main.append(
+  appendKids(
+    main,
     h(
       'div',
       { class: 'signin' },
@@ -388,11 +399,12 @@ async function homeView() {
   const isAgent = role() === 'AGENT';
   const balanceSlot = h('section', { 'aria-labelledby': 'bal-title' });
   const activity = h('section', { 'aria-labelledby': 'act-title' });
-  main.append(balanceSlot, isAgent ? agentTools() : topUpSection(), activity);
+  appendKids(main, balanceSlot, isAgent ? agentTools() : topUpSection(), activity);
 
   async function refresh() {
     const wallet = await api('/wallet');
-    balanceSlot.replaceChildren(
+    replaceKids(
+      balanceSlot,
       h(
         'div',
         { class: 'slip balance reveal' },
@@ -412,7 +424,8 @@ async function homeView() {
       ),
     );
     const history = await api('/wallet/transactions?limit=10');
-    activity.replaceChildren(
+    replaceKids(
+      activity,
       h('h2', { id: 'act-title' }, 'Recent activity'),
       items(history).length
         ? h(
@@ -420,12 +433,17 @@ async function homeView() {
             { class: 'ledger' },
             items(history).map((t) => {
               const amt = typeof t.amount === 'object' ? t.amount?.amount : t.amount;
-              const out = String(amt ?? '').startsWith('-');
+              // History amounts are unsigned; holds and captures take money out of "available".
+              const out = ['HOLD', 'CAPTURE'].includes(t.type) || String(amt ?? '').startsWith('-');
               return h(
                 'li',
                 {},
                 h('span', {}, t.description || t.type),
-                h('span', { class: `amt ${out ? 'out' : 'in'}` }, money(amt)),
+                h(
+                  'span',
+                  { class: `amt ${out ? 'out' : 'in'}` },
+                  `${out ? '− ' : '+ '}${money(amt)}`,
+                ),
                 h(
                   'span',
                   { class: 'meta' },
@@ -553,10 +571,11 @@ async function payView() {
   const state = { biller: null, service: null };
   const steps = h('ol', { class: 'steps', 'aria-label': 'Progress' });
   const body = h('div');
-  main.append(h('h1', {}, 'Pay a bill'), steps, body);
+  appendKids(main, h('h1', {}, 'Pay a bill'), steps, body);
 
   function setStep(n) {
-    steps.replaceChildren(
+    replaceKids(
+      steps,
       ...['Choose a bill', 'Enter details', 'Review', 'Receipt'].map((label, i) =>
         h('li', { 'aria-current': i === n ? 'step' : null }, `${i + 1}. ${label}`),
       ),
@@ -567,7 +586,8 @@ async function payView() {
     setStep(0);
     const list = h('div');
     const renderServices = () => {
-      list.replaceChildren(
+      replaceKids(
+        list,
         h('h2', {}, 'Biller'),
         h(
           'ul',
@@ -634,7 +654,8 @@ async function payView() {
       );
     };
     renderServices();
-    body.replaceChildren(
+    replaceKids(
+      body,
       billers.length ? list : h('p', { class: 'empty' }, 'No billers are available right now.'),
     );
   }
@@ -702,7 +723,7 @@ async function payView() {
       const quote = await api('/payments/inquiry', { method: 'POST', body: request });
       review(fields, quote, data.get('customerPhone') || null);
     });
-    body.replaceChildren(form);
+    replaceKids(body, form);
     form.querySelector('input')?.focus();
   }
 
@@ -729,7 +750,8 @@ async function payView() {
       },
       { idempotent: true },
     );
-    body.replaceChildren(
+    replaceKids(
+      body,
       h(
         'div',
         { class: 'slip reveal' },
@@ -767,8 +789,8 @@ async function payView() {
 
   function receipt(payment) {
     setStep(3);
-    body.replaceChildren(receiptSlip(payment, isAgent));
-    pollWhileProcessing(payment, (p) => body.replaceChildren(receiptSlip(p, isAgent)));
+    replaceKids(body, receiptSlip(payment, isAgent));
+    pollWhileProcessing(payment, (p) => replaceKids(body, receiptSlip(p, isAgent)));
   }
 
   choose();
@@ -846,7 +868,8 @@ async function historyView() {
     api('/notifications?limit=20').catch(() => ({ items: [] })),
   ]);
   const detail = h('div');
-  main.append(
+  appendKids(
+    main,
     h(
       'section',
       { 'aria-labelledby': 'pay-title' },
@@ -873,9 +896,9 @@ async function historyView() {
                         const full = await api(
                           `/payments/${encodeURIComponent(p.paymentReference)}`,
                         );
-                        detail.replaceChildren(receiptSlip(full, role() === 'AGENT'));
+                        replaceKids(detail, receiptSlip(full, role() === 'AGENT'));
                         pollWhileProcessing(full, (n) =>
-                          detail.replaceChildren(receiptSlip(n, role() === 'AGENT')),
+                          replaceKids(detail, receiptSlip(n, role() === 'AGENT')),
                         );
                         detail.scrollIntoView({ block: 'start' });
                       },
@@ -966,7 +989,8 @@ function supportView() {
         await showPayment(p.paymentReference);
       });
     }
-    result.replaceChildren(
+    replaceKids(
+      result,
       h(
         'div',
         { class: 'slip reveal' },
@@ -1034,7 +1058,8 @@ function supportView() {
     if (data.get('status')) q.set('status', data.get('status'));
     if (data.get('billerCode')) q.set('billerCode', data.get('billerCode').trim().toUpperCase());
     const rows = items(await api(`/support/payments?${q}`));
-    list.replaceChildren(
+    replaceKids(
+      list,
       rows.length
         ? h(
             'table',
@@ -1110,7 +1135,8 @@ function supportView() {
     block.reset();
   });
 
-  main.append(
+  appendKids(
+    main,
     h('section', {}, h('h1', {}, 'Find a payment'), find, result),
     h('section', {}, h('h2', {}, 'Search payments'), search, list),
     h('section', {}, h('h2', {}, 'Block or unblock an account'), block),
@@ -1123,11 +1149,12 @@ async function adminView() {
   const fees = h('section', {}, h('h2', {}, 'Fee rules'));
   const settings = h('section', {}, h('h2', {}, 'Business settings'));
   const totals = h('section', {}, h('h2', {}, 'Daily totals'));
-  main.append(billers, fees, settings, totals);
+  appendKids(main, billers, fees, settings, totals);
 
   const renderBillers = async () => {
     const rows = items(await api('/admin/billers'));
-    billers.replaceChildren(
+    replaceKids(
+      billers,
       h('h1', {}, 'Billers'),
       h(
         'div',
@@ -1197,7 +1224,8 @@ async function adminView() {
 
   const renderFees = async () => {
     const rules = items(await api('/admin/fee-rules'));
-    fees.replaceChildren(
+    replaceKids(
+      fees,
       h('h2', {}, 'Fee rules'),
       h(
         'p',
@@ -1241,7 +1269,8 @@ async function adminView() {
 
   const renderSettings = async () => {
     const rows = items(await api('/admin/settings'));
-    settings.replaceChildren(
+    replaceKids(
+      settings,
       h('h2', {}, 'Business settings'),
       ...rows.map((s) => {
         const id = `set-${s.key}`;
@@ -1285,12 +1314,13 @@ async function adminView() {
     );
     const rows = items(report.rows ?? report.totals ?? report);
     if (!rows.length) {
-      totalsTable.replaceChildren(h('p', { class: 'empty' }, 'No payments on this day.'));
+      replaceKids(totalsTable, h('p', { class: 'empty' }, 'No payments on this day.'));
       return;
     }
     const cols = Object.keys(rows[0]);
     const cell = (v) => (v && typeof v === 'object' ? (v.amount ?? JSON.stringify(v)) : v);
-    totalsTable.replaceChildren(
+    replaceKids(
+      totalsTable,
       h(
         'table',
         {},
