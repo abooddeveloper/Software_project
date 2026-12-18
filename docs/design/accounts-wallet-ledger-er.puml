@@ -1,0 +1,160 @@
+@startuml accounts-wallet-ledger-er
+title PayLink - Accounts, Wallet and Ledger (module-owned schema)
+hide circle
+skinparam linetype ortho
+skinparam entityAttributeIconSize 0
+
+entity users {
+  * id : uuid <<PK>>
+  --
+  name : varchar(120)
+  phone : varchar(20) <<UK>>
+  password_hash : varchar(255)
+  role : UserRole
+  verification_level : VerificationLevel
+  status : AccountStatus
+  blocked_until : timestamptz null
+  block_reason : varchar(500) null
+  created_at : timestamptz
+  updated_at : timestamptz
+}
+
+entity wallets {
+  * id : uuid <<PK>>
+  --
+  user_id : uuid <<FK, UK>>
+  created_at : timestamptz
+  updated_at : timestamptz
+}
+
+entity ledger_accounts {
+  * id : uuid <<PK>>
+  --
+  code : varchar(80) <<UK>>
+  name : varchar(120)
+  category : LedgerAccountCategory
+  currency : CurrencyCode
+  wallet_id : uuid <<FK, null for system>>
+  external_reference : varchar(160) null
+  is_system : boolean
+  posting_version : bigint
+}
+
+entity ledger_transactions {
+  * id : uuid <<PK>>
+  --
+  business_reference : varchar(160) <<UK>>
+  idempotency_key : varchar(160) <<UK>>
+  request_hash : char(64)
+  type : LedgerTransactionType
+  status : LedgerTransactionStatus
+  description : varchar(500)
+  metadata : jsonb null
+  created_at : timestamptz
+  posted_at : timestamptz
+}
+
+entity ledger_entries {
+  * id : bigserial <<PK>>
+  --
+  transaction_id : uuid <<FK>>
+  ledger_account_id : uuid <<FK>>
+  side : LedgerSide
+  amount : numeric(14,2) positive
+  created_at : timestamptz
+}
+
+entity wallet_top_ups {
+  * id : uuid <<PK>>
+  --
+  wallet_id : uuid <<FK>>
+  source_agent_wallet_id : uuid <<FK, null>>
+  actor_user_id : uuid <<FK>>
+  method : WalletTopUpMethod
+  status : WalletTopUpStatus
+  amount : numeric(14,2)
+  business_reference : varchar(160) <<UK>>
+  idempotency_key : varchar(160) <<UK>>
+  ledger_transaction_id : uuid <<FK, UK, null until approved>>
+  provider_reference : varchar(160) null
+}
+
+entity wallet_holds {
+  * id : uuid <<PK>>
+  --
+  wallet_id : uuid <<FK>>
+  initiated_by_user_id : uuid <<FK>>
+  payment_reference : varchar(160) <<UK, external reference>>
+  amount : numeric(14,2)
+  status : WalletHoldStatus
+  idempotency_key : varchar(160) <<UK>>
+  hold_ledger_transaction_id : uuid <<FK, UK>>
+  capture_ledger_transaction_id : uuid <<FK, UK, null>>
+  release_ledger_transaction_id : uuid <<FK, UK, null>>
+  captured_by_user_id : uuid <<FK, null>>
+  released_by_user_id : uuid <<FK, null>>
+}
+
+entity wallet_refunds {
+  * id : uuid <<PK>>
+  --
+  wallet_id : uuid <<FK>>
+  payment_reference : varchar(160) <<FK, UK, external reference>>
+  amount : numeric(14,2)
+  idempotency_key : varchar(160) <<UK>>
+  support_approver_user_id : uuid <<FK>>
+  approval_reference : varchar(160) <<UK>>
+  ledger_transaction_id : uuid <<FK, UK>>
+  reason : varchar(500)
+}
+
+entity audit_logs {
+  * id : bigserial <<PK>>
+  --
+  actor_user_id : uuid <<FK, null for system>>
+  action : varchar(100)
+  entity_type : varchar(100)
+  entity_id : uuid null
+  reason : varchar(500) null
+  before : jsonb null
+  after : jsonb null
+  request_id : varchar(160) null
+  created_at : timestamptz
+}
+
+users ||--o| wallets : owns
+wallets ||--o{ ledger_accounts : has wallet liability accounts
+ledger_accounts ||--o{ ledger_entries : receives postings
+ledger_transactions ||--|{ ledger_entries : contains balanced lines
+wallets ||--o{ wallet_top_ups : receives
+wallets |o--o{ wallet_top_ups : agent cash source
+users ||--o{ wallet_top_ups : initiates
+ledger_transactions |o--o| wallet_top_ups : approved posting
+wallets ||--o{ wallet_holds : has
+users ||--o{ wallet_holds : initiates
+ledger_transactions ||--o| wallet_holds : opens hold
+ledger_transactions |o--o| wallet_holds : captures hold
+ledger_transactions |o--o| wallet_holds : releases hold
+wallet_holds ||--o| wallet_refunds : may be refunded after capture
+wallets ||--o{ wallet_refunds : credited
+users ||--o{ wallet_refunds : Support approves
+ledger_transactions ||--o| wallet_refunds : posts refund
+users |o--o{ audit_logs : performs
+
+note right of ledger_accounts
+  Wallet account categories:
+  CUSTOMER_AVAILABLE / CUSTOMER_HELD
+  AGENT_AVAILABLE / AGENT_HELD
+  System accounts have no wallet FK.
+  Biller references are opaque strings;
+  no Biller table is owned here.
+end note
+
+note bottom of ledger_entries
+  Entries use positive amounts and an explicit side.
+  A deferred PostgreSQL trigger checks at commit:
+  at least two lines, one currency, Debit = Credit.
+  Wallet liability balances cannot go negative.
+  Posted transactions and entries are append-only.
+end note
+@enduml

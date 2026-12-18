@@ -1,0 +1,39 @@
+sequenceDiagram
+  autonumber
+  participant Caller as Payment / Wallet Use Case
+  participant W as Wallet Application Service
+  participant DB as PostgreSQL transaction
+  participant L as Ledger Public Service
+  participant O as Outbox / Event Publisher
+
+  Caller->>W: holdFunds(paymentRef, idempotencyKey, amount)
+  W->>DB: begin; lock wallet; check available and prior key
+  W->>L: post balanced available debit + held credit
+  L->>DB: append immutable entries; persist idempotency result
+  W->>DB: persist outbox FundsHeld; commit
+  DB-->>W: committed result
+  W-->>Caller: WalletOperationResult
+  O-->>O: publish FundsHeld after commit; consumers dedupe eventId
+
+  Caller->>W: captureHold(paymentRef, idempotencyKey, allocations)
+  W->>DB: begin; verify original hold and capture not already posted
+  W->>L: post held debit + biller payable/fee/commission credits
+  L->>DB: append balanced immutable entries
+  W->>DB: persist outbox FundsCaptured; commit
+  DB-->>W: committed result
+  W-->>Caller: WalletOperationResult
+
+  Caller->>W: releaseHold(paymentRef, idempotencyKey, reason)
+  W->>DB: begin; verify hold remains releasable
+  W->>L: post held debit + available credit
+  L->>DB: append balanced immutable entries
+  W->>DB: persist outbox FundsReleased; commit
+  DB-->>W: committed result
+
+  Note over Caller,L: A completed-payment refund is a separate approved command, not a hold release.
+  Caller->>W: refundCompletedPayment(paymentRef, approvalRef, supportActor, key)
+  W->>DB: begin; verify completed payment and Support approval
+  W->>L: post refund funding debit + customer available credit
+  L->>DB: append balanced immutable entries
+  W->>DB: persist outbox RefundCompleted; commit
+  DB-->>W: committed result

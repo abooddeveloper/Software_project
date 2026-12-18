@@ -1,0 +1,31 @@
+flowchart LR
+  Contracts["Shared contracts<br/>enums, DTOs, events"]
+  Accounts[Accounts]
+  Auth[Authentication]
+  Wallet[Wallet]
+  Ledger[Ledger]
+  Payments["Payment Processing + Fees"]
+  Biller["Biller Catalog + Integration"]
+  Risk["Fraud + Notifications + Reconciliation"]
+
+  Auth -->|user lookup| Accounts
+  Wallet -->|user ownership/status query| Accounts
+  Wallet -->|post journal / read balances| Ledger
+  Payments -->|hold, capture, release| Wallet
+  Payments -->|catalog and adapter contracts| Biller
+  Payments -->|fraud decision| Risk
+  Wallet -->|top-up fraud decision| Risk
+  Wallet -.->|committed wallet events| Risk
+  Payments -.->|payment outcome events| Risk
+  Accounts -.->|UserRegistered| Wallet
+
+  Contracts -. types only .-> Accounts
+  Contracts -. types only .-> Auth
+  Contracts -. types only .-> Wallet
+  Contracts -. types only .-> Ledger
+  Contracts -. types only .-> Payments
+  Contracts -. types only .-> Biller
+  Contracts -. types only .-> Risk
+
+  classDef owner fill:#e8f1ff,stroke:#315b91,color:#111;
+  class Accounts,Auth,Wallet,Ledger,Payments,Biller,Risk owner;

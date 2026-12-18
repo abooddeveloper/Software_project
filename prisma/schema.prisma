@@ -1,0 +1,287 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  AGENT
+  ADMIN
+  SUPPORT
+}
+
+enum VerificationLevel {
+  BASIC
+  VERIFIED
+}
+
+enum AccountStatus {
+  ACTIVE
+  BLOCKED
+}
+
+enum CurrencyCode {
+  EGP
+}
+
+enum LedgerAccountCategory {
+  CUSTOMER_AVAILABLE
+  CUSTOMER_HELD
+  AGENT_AVAILABLE
+  AGENT_HELD
+  SYSTEM_FUNDING
+  SYSTEM_CLEARING
+  BILLER_PAYABLE
+  FEE_REVENUE
+  AGENT_COMMISSION_PAYABLE
+}
+
+enum LedgerSide {
+  DEBIT
+  CREDIT
+}
+
+enum LedgerTransactionStatus {
+  POSTING
+  POSTED
+}
+
+enum LedgerTransactionType {
+  CARD_TOP_UP
+  AGENT_CASH_TOP_UP
+  PAYMENT_HOLD
+  PAYMENT_CAPTURE
+  PAYMENT_HOLD_RELEASE
+  PAYMENT_REFUND
+  AGENT_COMMISSION
+  ADJUSTMENT
+}
+
+enum WalletTopUpMethod {
+  SIMULATED_CARD
+  AGENT_CASH
+}
+
+enum WalletTopUpStatus {
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+enum WalletHoldStatus {
+  OPEN
+  CAPTURED
+  RELEASED
+}
+
+model User {
+  id                String            @id @default(uuid()) @db.Uuid
+  name              String            @db.VarChar(120)
+  email             String?           @unique(map: "users_email_key") @db.VarChar(320)
+  phone             String?           @unique(map: "users_phone_key") @db.VarChar(20)
+  passwordHash      String            @map("password_hash") @db.VarChar(255)
+  role              UserRole          @default(CUSTOMER)
+  verificationLevel VerificationLevel @default(BASIC) @map("verification_level")
+  status            AccountStatus     @default(ACTIVE)
+  blockedUntil      DateTime?         @map("blocked_until") @db.Timestamptz(6)
+  blockReason       String?           @map("block_reason") @db.VarChar(500)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  wallet          Wallet?
+  auditLogs       AuditLog[]     @relation("AuditActor")
+  initiatedTopUps WalletTopUp[]  @relation("TopUpActor")
+  initiatedHolds  WalletHold[]   @relation("HoldInitiator")
+  capturedHolds   WalletHold[]   @relation("HoldCaptureActor")
+  releasedHolds   WalletHold[]   @relation("HoldReleaseActor")
+  approvedRefunds WalletRefund[] @relation("RefundApprover")
+
+  @@index([role, status], map: "users_role_status_idx")
+  @@index([createdAt], map: "users_created_at_idx")
+  @@map("users")
+}
+
+model Wallet {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @unique(map: "wallets_user_id_key") @map("user_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  owner          User            @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  ledgerAccounts LedgerAccount[]
+  topUps         WalletTopUp[]   @relation("TopUpRecipientWallet")
+  agentTopUps    WalletTopUp[]   @relation("TopUpAgentWallet")
+  holds          WalletHold[]
+  refunds        WalletRefund[]
+
+  @@map("wallets")
+}
+
+model LedgerAccount {
+  id                String                @id @default(uuid()) @db.Uuid
+  code              String                @unique(map: "ledger_accounts_code_key") @db.VarChar(80)
+  name              String                @db.VarChar(120)
+  category          LedgerAccountCategory
+  currency          CurrencyCode          @default(EGP)
+  walletId          String?               @map("wallet_id") @db.Uuid
+  externalReference String?               @map("external_reference") @db.VarChar(160)
+  isSystem          Boolean               @default(false) @map("is_system")
+  postingVersion    BigInt                @default(0) @map("posting_version")
+  createdAt         DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  wallet  Wallet?       @relation(fields: [walletId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  entries LedgerEntry[]
+
+  // PostgreSQL permits multiple NULL values in these unique constraints. The
+  // CHECK constraints in the migration require wallet vs system account shapes.
+  @@unique([walletId, category, currency], map: "ledger_accounts_wallet_category_currency_key")
+  @@unique([category, externalReference, currency], map: "ledger_accounts_category_external_currency_key")
+  @@index([category, currency], map: "ledger_accounts_category_currency_idx")
+  @@map("ledger_accounts")
+}
+
+model LedgerTransaction {
+  id                String                  @id @default(uuid()) @db.Uuid
+  businessReference String                  @unique(map: "ledger_transactions_business_reference_key") @map("business_reference") @db.VarChar(160)
+  idempotencyKey    String                  @unique(map: "ledger_transactions_idempotency_key_key") @map("idempotency_key") @db.VarChar(160)
+  requestHash       String                  @map("request_hash") @db.Char(64)
+  type              LedgerTransactionType
+  status            LedgerTransactionStatus @default(POSTING)
+  description       String                  @db.VarChar(500)
+  metadata          Json?                   @db.JsonB
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  postedAt          DateTime                @default(now()) @map("posted_at") @db.Timestamptz(6)
+
+  entries      LedgerEntry[]
+  topUp        WalletTopUp?  @relation("TopUpPosting")
+  openedHold   WalletHold?   @relation("HoldPosting")
+  capturedHold WalletHold?   @relation("CapturePosting")
+  releasedHold WalletHold?   @relation("ReleasePosting")
+  refund       WalletRefund? @relation("RefundPosting")
+
+  @@index([type, postedAt], map: "ledger_transactions_type_posted_at_idx")
+  @@map("ledger_transactions")
+}
+
+model LedgerEntry {
+  id              BigInt     @id @default(autoincrement())
+  transactionId   String     @map("transaction_id") @db.Uuid
+  ledgerAccountId String     @map("ledger_account_id") @db.Uuid
+  side            LedgerSide
+  amount          Decimal    @db.Decimal(14, 2)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  transaction   LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  ledgerAccount LedgerAccount     @relation(fields: [ledgerAccountId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([transactionId], map: "ledger_entries_transaction_id_idx")
+  @@index([ledgerAccountId, createdAt], map: "ledger_entries_account_created_at_idx")
+  @@map("ledger_entries")
+}
+
+model WalletTopUp {
+  id                  String            @id @default(uuid()) @db.Uuid
+  walletId            String            @map("wallet_id") @db.Uuid
+  sourceAgentWalletId String?           @map("source_agent_wallet_id") @db.Uuid
+  actorUserId         String            @map("actor_user_id") @db.Uuid
+  method              WalletTopUpMethod
+  status              WalletTopUpStatus @default(PENDING)
+  amount              Decimal           @db.Decimal(14, 2)
+  currency            CurrencyCode      @default(EGP)
+  businessReference   String            @unique(map: "wallet_top_ups_business_reference_key") @map("business_reference") @db.VarChar(160)
+  idempotencyKey      String            @unique(map: "wallet_top_ups_idempotency_key_key") @map("idempotency_key") @db.VarChar(160)
+  requestHash         String            @map("request_hash") @db.Char(64)
+  providerReference   String?           @map("provider_reference") @db.VarChar(160)
+  declineCode         String?           @map("decline_code") @db.VarChar(80)
+  ledgerTransactionId String?           @unique(map: "wallet_top_ups_ledger_transaction_id_key") @map("ledger_transaction_id") @db.Uuid
+  createdAt           DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  completedAt         DateTime?         @map("completed_at") @db.Timestamptz(6)
+
+  wallet            Wallet             @relation("TopUpRecipientWallet", fields: [walletId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  sourceAgentWallet Wallet?            @relation("TopUpAgentWallet", fields: [sourceAgentWalletId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  actor             User               @relation("TopUpActor", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  ledgerTransaction LedgerTransaction? @relation("TopUpPosting", fields: [ledgerTransactionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([walletId, createdAt], map: "wallet_top_ups_wallet_created_at_idx")
+  @@index([status, createdAt], map: "wallet_top_ups_status_created_at_idx")
+  @@map("wallet_top_ups")
+}
+
+model WalletHold {
+  id                         String           @id @default(uuid()) @db.Uuid
+  walletId                   String           @map("wallet_id") @db.Uuid
+  initiatedByUserId          String           @map("initiated_by_user_id") @db.Uuid
+  paymentReference           String           @unique(map: "wallet_holds_payment_reference_key") @map("payment_reference") @db.VarChar(160)
+  amount                     Decimal          @db.Decimal(14, 2)
+  currency                   CurrencyCode     @default(EGP)
+  status                     WalletHoldStatus @default(OPEN)
+  idempotencyKey             String           @unique(map: "wallet_holds_idempotency_key_key") @map("idempotency_key") @db.VarChar(160)
+  requestHash                String           @map("request_hash") @db.Char(64)
+  holdLedgerTransactionId    String           @unique(map: "wallet_holds_hold_ledger_transaction_id_key") @map("hold_ledger_transaction_id") @db.Uuid
+  captureLedgerTransactionId String?          @unique(map: "wallet_holds_capture_ledger_transaction_id_key") @map("capture_ledger_transaction_id") @db.Uuid
+  releaseLedgerTransactionId String?          @unique(map: "wallet_holds_release_ledger_transaction_id_key") @map("release_ledger_transaction_id") @db.Uuid
+  capturedByUserId           String?          @map("captured_by_user_id") @db.Uuid
+  releasedByUserId           String?          @map("released_by_user_id") @db.Uuid
+  openedAt                   DateTime         @default(now()) @map("opened_at") @db.Timestamptz(6)
+  capturedAt                 DateTime?        @map("captured_at") @db.Timestamptz(6)
+  releasedAt                 DateTime?        @map("released_at") @db.Timestamptz(6)
+
+  wallet                   Wallet             @relation(fields: [walletId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  initiator                User               @relation("HoldInitiator", fields: [initiatedByUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  captureActor             User?              @relation("HoldCaptureActor", fields: [capturedByUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  releaseActor             User?              @relation("HoldReleaseActor", fields: [releasedByUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  holdLedgerTransaction    LedgerTransaction  @relation("HoldPosting", fields: [holdLedgerTransactionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  captureLedgerTransaction LedgerTransaction? @relation("CapturePosting", fields: [captureLedgerTransactionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  releaseLedgerTransaction LedgerTransaction? @relation("ReleasePosting", fields: [releaseLedgerTransactionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  refund                   WalletRefund?
+
+  @@index([walletId, status, openedAt], map: "wallet_holds_wallet_status_opened_at_idx")
+  @@map("wallet_holds")
+}
+
+model WalletRefund {
+  id                    String       @id @default(uuid()) @db.Uuid
+  walletId              String       @map("wallet_id") @db.Uuid
+  paymentReference      String       @unique(map: "wallet_refunds_payment_reference_key") @map("payment_reference") @db.VarChar(160)
+  amount                Decimal      @db.Decimal(14, 2)
+  currency              CurrencyCode @default(EGP)
+  idempotencyKey        String       @unique(map: "wallet_refunds_idempotency_key_key") @map("idempotency_key") @db.VarChar(160)
+  requestHash           String       @map("request_hash") @db.Char(64)
+  supportApproverUserId String       @map("support_approver_user_id") @db.Uuid
+  approvalReference     String       @unique(map: "wallet_refunds_approval_reference_key") @map("approval_reference") @db.VarChar(160)
+  reason                String       @db.VarChar(500)
+  ledgerTransactionId   String       @unique(map: "wallet_refunds_ledger_transaction_id_key") @map("ledger_transaction_id") @db.Uuid
+  createdAt             DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  wallet            Wallet            @relation(fields: [walletId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  hold              WalletHold        @relation(fields: [paymentReference], references: [paymentReference], onDelete: Restrict, onUpdate: Cascade)
+  supportApprover   User              @relation("RefundApprover", fields: [supportApproverUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  ledgerTransaction LedgerTransaction @relation("RefundPosting", fields: [ledgerTransactionId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([walletId, createdAt], map: "wallet_refunds_wallet_created_at_idx")
+  @@map("wallet_refunds")
+}
+
+model AuditLog {
+  id          BigInt   @id @default(autoincrement())
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String   @db.VarChar(100)
+  entityType  String   @map("entity_type") @db.VarChar(100)
+  entityId    String?  @map("entity_id") @db.Uuid
+  reason      String?  @db.VarChar(500)
+  before      Json?    @db.JsonB
+  after       Json?    @db.JsonB
+  requestId   String?  @map("request_id") @db.VarChar(160)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actor User? @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([actorUserId, createdAt], map: "audit_logs_actor_created_at_idx")
+  @@index([entityType, entityId, createdAt], map: "audit_logs_entity_created_at_idx")
+  @@index([createdAt], map: "audit_logs_created_at_idx")
+  @@map("audit_logs")
+}

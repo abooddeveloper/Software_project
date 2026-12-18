@@ -1,0 +1,23 @@
+flowchart LR
+  Accounts[Accounts]
+  Auth[Authentication]
+  Wallet[Wallet]
+  Ledger[Ledger]
+  Payment[Payment Processing + Fees]
+  Biller[Biller Catalog + Integration]
+  Fraud[Fraud]
+  Notifications[Notifications]
+  Reconciliation[Reconciliation]
+
+  Auth -->|account lookup| Accounts
+  Wallet -->|status and owner authorization| Accounts
+  Wallet -->|private posting/balance integration| Ledger
+  Payment -->|WALLET_SERVICE only| Wallet
+  Payment -->|catalog and provider contracts| Biller
+  Payment -->|fraud decision contract| Fraud
+  Wallet -.->|WALLET_EVENT_STREAM| Notifications
+  Payment -.->|payment lifecycle events| Notifications
+  Ledger -.->|public reporting contract| Reconciliation
+
+  Payment -. no Prisma access .-> Wallet
+  Biller -. no Wallet dependency .-> Wallet
