@@ -28,13 +28,13 @@ export class RegistrationService {
     }
     const phone = input.phone.trim();
     if (!name || !/\S/.test(name)) {
-      throw new ConflictException({
+      throw new BadRequestException({
         code: 'INVALID_NAME',
         message: 'Name must not be empty or whitespace',
       });
     }
     if (!/^01[0125]\d{8}$/.test(phone)) {
-      throw new ConflictException({
+      throw new BadRequestException({
         code: 'INVALID_PHONE',
         message: 'A valid Egyptian phone number is required',
       });

@@ -24,7 +24,11 @@ export class AuthService {
     return this.registration.register(input);
   }
 
-  async login(input: { phone?: string; email?: string; password: string }): Promise<Record<string, unknown>> {
+  async login(input: {
+    phone?: string;
+    email?: string;
+    password: string;
+  }): Promise<Record<string, unknown>> {
     const identifier = input.phone?.trim() || input.email?.trim().toLowerCase();
     if (!identifier) {
       throw new UnauthorizedException({
