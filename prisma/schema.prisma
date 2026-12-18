@@ -285,3 +285,93 @@ model AuditLog {
   @@index([createdAt], map: "audit_logs_created_at_idx")
   @@map("audit_logs")
 }
+
+enum BillerCategory {
+  ELECTRICITY
+  WATER
+  MOBILE
+  INTERNET
+}
+
+enum BillerIntegrationType {
+  REST_JSON
+  SOAP_XML
+  ASYNC_CALLBACK
+  BATCH_FILE
+}
+
+/// Biller Catalog module: billers PayLink has contracts with.
+model Biller {
+  id              String                @id @default(uuid()) @db.Uuid
+  code            String                @unique(map: "billers_code_key") @db.VarChar(40)
+  name            String                @db.VarChar(120)
+  category        BillerCategory
+  integrationType BillerIntegrationType @map("integration_type")
+  isActive        Boolean               @default(true) @map("is_active")
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  services   BillerService[]
+  promotions Promotion[]
+
+  @@index([isActive, category], map: "billers_active_category_idx")
+  @@map("billers")
+}
+
+/// A payable service of a biller, with its input fields and amount range.
+model BillerService {
+  id              String   @id @default(uuid()) @db.Uuid
+  billerId        String   @map("biller_id") @db.Uuid
+  code            String   @db.VarChar(60)
+  name            String   @db.VarChar(120)
+  inquiryRequired Boolean  @default(true) @map("inquiry_required")
+  minAmount       Decimal  @map("min_amount") @db.Decimal(14, 2)
+  maxAmount       Decimal  @map("max_amount") @db.Decimal(14, 2)
+  inputFields     Json     @map("input_fields") @db.JsonB
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  biller Biller @relation(fields: [billerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([billerId, code], map: "biller_services_biller_code_key")
+  @@map("biller_services")
+}
+
+/// Fees module: one fee rule per biller category, edited at runtime by admins.
+model FeeRule {
+  id              String         @id @default(uuid()) @db.Uuid
+  category        BillerCategory @unique(map: "fee_rules_category_key")
+  rule            Json           @db.JsonB
+  updatedByUserId String?        @map("updated_by_user_id") @db.Uuid
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("fee_rules")
+}
+
+/// Zero-fee promotion for one biller between two dates.
+model Promotion {
+  id              String   @id @default(uuid()) @db.Uuid
+  billerId        String   @map("biller_id") @db.Uuid
+  startsAt        DateTime @map("starts_at") @db.Timestamptz(6)
+  endsAt          DateTime @map("ends_at") @db.Timestamptz(6)
+  isActive        Boolean  @default(true) @map("is_active")
+  createdByUserId String?  @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  biller Biller @relation(fields: [billerId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([billerId, startsAt, endsAt], map: "promotions_biller_window_idx")
+  @@map("promotions")
+}
+
+/// Business rules stored in configuration, not code (limits, commission rate, velocity).
+model BusinessSetting {
+  key             String   @id @db.VarChar(80)
+  value           String   @db.VarChar(120)
+  description     String   @db.VarChar(300)
+  updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("business_settings")
+}
