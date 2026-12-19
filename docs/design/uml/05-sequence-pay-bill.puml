@@ -1,0 +1,56 @@
+@startuml
+!include _style.iuml
+title PayLink — Sequence: pay an ElectroCo bill (US-11, US-14, US-15)
+autonumber
+hide footbox
+
+actor "Customer app" as App
+participant "REST API" as API
+participant "Payment\nProcessing" as Pay
+participant "Fees" as Fees
+participant "Fraud\nChecks" as Fraud
+participant "Accounts and\nWallet" as Wallet
+database "Ledger\n(PostgreSQL)" as DB
+participant "ElectroCo\nadapter" as Adapter
+participant "ElectroCo\n(mock)" as Biller
+participant "Notifications" as Notify
+
+App -> API : POST /payments\n(Idempotency-Key, JWT)
+API -> Pay : pay(account, service, amount, key)
+Pay -> DB : find payment by (account, key)
+alt key already used
+  Pay --> API : stored result
+  API --> App : 200 (same payment)
+else new request
+  Pay -> DB : insert payment INITIATED
+  Pay -> Fees : fee(service, amount)
+  Fees --> Pay : fee, total
+  Pay -> Fraud : check(account, amount)
+  Fraud --> Pay : pass
+  Pay -> Wallet : hold(total)
+  Wallet -> DB : lock wallet row, check available,\nwrite hold entries
+  Wallet --> Pay : hold id
+  Pay -> DB : status FUNDS_HELD, then SENT_TO_BILLER
+  Pay -> Adapter : pay(reference, bill, amount)
+  Adapter -> Biller : protocol-specific request
+  alt biller confirms
+    Biller --> Adapter : OK
+    Adapter --> Pay : CONFIRMED
+    Pay -> Wallet : capture(hold)
+    Pay -> DB : status COMPLETED
+  else biller refuses
+    Biller --> Adapter : error code
+    Adapter --> Pay : REFUSED
+    Pay -> DB : status FAILED
+    Pay -> Wallet : release(hold)
+    Pay -> DB : status REFUNDED
+  else no answer within 10 s
+    Adapter --> Pay : TIMEOUT
+    Pay -> DB : status UNKNOWN (money stays held)
+    note over Pay : re-query at 1, 5 and 15 min,\nthen wait for the settlement file
+  end
+  Pay ->> Notify : PaymentFinished event (async)
+  Pay --> API : payment
+  API --> App : 201 with status, fee and total
+end
+@enduml

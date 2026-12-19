@@ -1,0 +1,34 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+title PayLink — Deployment (Phase 1 foundation and Phase 2 plan)
+
+node "Developer machine\n(docker compose up --build)" as Host {
+  node "app container\nnode:24-alpine" as App {
+    artifact "dist/server.js\nExpress 5, port 3000\n/health, /api" as Srv
+  }
+  node "db container\npostgres:16" as Pg {
+    database "paylink DB\n(named volume)" as Vol
+  }
+  node "mock-electroco" <<Phase 2>> as ME
+  node "mock-aquaco" <<Phase 2>> as MA
+  node "mock-topupnet" <<Phase 2>> as MT
+}
+
+cloud "GitHub" as GH {
+  artifact "Repository\n(tags phase-1, final)" as Repo
+  node "GitHub Actions runner\nubuntu-latest, Node 24" as CI {
+    artifact "npm ci → build → test\n→ docker build" as Steps
+  }
+}
+
+actor "Mobile app / API client" as Client
+
+Client --> Srv : HTTP :3000
+Srv --> Vol : TCP 5432\n(waits for pg_isready)
+Srv ..> ME : HTTP
+Srv ..> MA : HTTP
+Srv ..> MT : HTTP
+MT ..> Srv : callback
+Repo --> CI : on push / pull request
+@enduml

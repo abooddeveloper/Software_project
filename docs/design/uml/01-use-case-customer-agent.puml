@@ -1,0 +1,58 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+title PayLink — Use cases: customer and agent
+left to right direction
+
+actor Customer
+actor Agent
+actor "Biller\n(ElectroCo, AquaCo, TopUpNet)" as Biller <<external>>
+actor "SMS / Push provider" as Msg <<external>>
+
+rectangle "PayLink" {
+  usecase "Register\n(US-01)" as UC01
+  usecase "Log in\n(US-02)" as UC02
+  usecase "Upgrade to verified\n(US-03)" as UC03
+  usecase "View balance and history\n(US-04)" as UC04
+  usecase "Top up wallet\n(US-05)" as UC05
+  usecase "Browse billers and\nrequired fields (US-09)" as UC09
+  usecase "Inquire bill:\nfee and total (US-10)" as UC10
+  usecase "Pay bill from wallet\n(US-11)" as UC11
+  usecase "Pay on behalf of\na walk-in customer (US-16)" as UC16
+  usecase "View earned commission\n(US-16)" as UCcom
+  usecase "Request refund of a\ncompleted payment (US-31)" as UC31
+  usecase "Calculate fee\n(US-21)" as UCfee
+  usecase "Run fraud checks\n(US-23, US-24, US-25)" as UCfraud
+  usecase "Hold funds\n(US-14)" as UChold
+  usecase "Send receipt\n(US-26)" as UCnotify
+}
+
+Customer --> UC01
+Customer --> UC02
+Customer --> UC03
+Customer --> UC04
+Customer --> UC05
+Customer --> UC09
+Customer --> UC10
+Customer --> UC11
+Customer --> UC31
+
+Agent --> UC02
+Agent --> UC04
+Agent --> UC05
+Agent --> UC09
+Agent --> UC10
+Agent --> UC16
+Agent --> UCcom
+
+UC10 ..> UCfee : <<include>>
+UC11 ..> UCfee : <<include>>
+UC11 ..> UCfraud : <<include>>
+UC11 ..> UChold : <<include>>
+UC11 ..> UCnotify : <<include>>
+UC16 ..> UC11 : <<include>>
+
+UC10 --> Biller
+UC11 --> Biller
+UCnotify --> Msg
+@enduml

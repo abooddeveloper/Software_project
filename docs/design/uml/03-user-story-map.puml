@@ -1,0 +1,63 @@
+@startmindmap
+!include _style.iuml
+title PayLink — 32 user stories by area and priority
+
+<style>
+mindmapDiagram {
+  node { BackgroundColor #eef3ef; LineColor #1d5c45; FontSize 11 }
+  :depth(0) { BackgroundColor #1d5c45; FontColor white; FontSize 14 }
+  :depth(1) { BackgroundColor #cfe3d8; FontStyle bold }
+  .must { BackgroundColor #d6eadf }
+  .should { BackgroundColor #fbefc8 }
+  .could { BackgroundColor #e3e8f5 }
+  .wont { BackgroundColor #f6d9d2 }
+}
+</style>
+
+* PayLink
+** Accounts and Wallet
+*** US-01 Register as a customer <<must>>
+*** US-02 Log in <<must>>
+*** US-03 Upgrade to verified <<should>>
+*** US-04 View balance and history <<must>>
+*** US-05 Top up the wallet <<must>>
+*** US-06 Balances come from the ledger <<must>>
+*** US-07 Concurrent payments never overdraw (HC-4) <<must>>
+** Biller Catalog
+*** US-08 Manage billers and services <<must>>
+*** US-09 Browse billers and required fields <<must>>
+** Payment Processing
+*** US-10 Bill inquiry with fee and total <<must>>
+*** US-11 Pay a bill from the wallet <<must>>
+*** US-12 Idempotent payment requests (HC-1) <<must>>
+*** US-13 Payments follow the life cycle only <<must>>
+*** US-14 Hold funds before calling the biller (HC-3) <<must>>
+*** US-15 Timeouts become Unknown, re-queried (HC-2) <<must>>
+*** US-16 Agent pays on behalf of a customer <<should>>
+** Biller Integration
+*** US-17 Three billers, different protocols <<must>>
+*** US-18 TopUpNet callbacks, ignore duplicates (HC-6) <<must>>
+*** US-19 Add a biller without touching other modules (HC-8) <<must>>
+*** US-20 NetCo daily batch file <<wont>>
+left side
+** Fees and Commissions
+*** US-21 Fees follow the business rules <<must>>
+*** US-22 Change fees and limits without redeploying <<should>>
+** Fraud Checks
+*** US-23 Reject payments above single or daily limits <<must>>
+*** US-24 Velocity rule blocks rapid payments <<should>>
+*** US-25 Block and unblock an account <<should>>
+** Notifications
+*** US-26 Notify on completion and failure <<must>>
+*** US-27 Retry failed notifications (HC-5) <<should>>
+** Support, audit and reporting
+*** US-28 Search a payment and see its history <<must>>
+*** US-29 Audit every money movement and admin action <<must>>
+*** US-30 Daily reconciliation report (HC-7) <<should>>
+*** US-31 Refund a completed payment (support approval) <<could>>
+*** US-32 Admin daily totals <<could>>
+
+legend right
+  <back:#d6eadf> Must (22) </back>   <back:#fbefc8> Should (7) </back>   <back:#e3e8f5> Could (2) </back>   <back:#f6d9d2> Won't (1) </back>
+endlegend
+@endmindmap
