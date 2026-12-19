@@ -1,0 +1,136 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+title PayLink — Domain model (conceptual)
+hide empty methods
+skinparam classAttributeIconSize 0
+
+enum Role {
+  CUSTOMER
+  AGENT
+  SUPPORT
+  ADMIN
+}
+enum VerificationLevel {
+  BASIC
+  VERIFIED
+}
+enum PaymentStatus {
+  INITIATED
+  FUNDS_HELD
+  SENT_TO_BILLER
+  COMPLETED
+  UNKNOWN
+  FAILED
+  REFUNDED
+  REJECTED
+}
+
+class Account {
+  id
+  phone
+  passwordHash
+  role : Role
+  level : VerificationLevel
+  blocked : boolean
+}
+class Wallet {
+  id
+  available : Money «derived»
+  held : Money «derived»
+}
+class LedgerEntry {
+  id
+  amount : NUMERIC(14,2)
+  side : debit | credit
+  type
+  createdAt
+}
+class Hold {
+  id
+  amount : Money
+  status : active | captured | released
+}
+class Payment {
+  id
+  reference
+  idempotencyKey
+  amount : Money
+  fee : Money
+  total : Money
+  status : PaymentStatus
+  inputs : JSON
+  createdAt
+}
+class PaymentEvent {
+  from : PaymentStatus
+  to : PaymentStatus
+  reason
+  at
+}
+class Biller {
+  id
+  name
+  protocol
+  active : boolean
+}
+class Service {
+  id
+  name
+  minAmount : Money
+  maxAmount : Money
+  requiredFields
+}
+class FeeRule {
+  type : fixed | percent | tiered
+  value
+  minFee : Money
+}
+class Promotion {
+  startDate
+  endDate
+}
+class Commission {
+  rate = 40%
+  amount : Money
+}
+class Notification {
+  channel : SMS | push
+  template
+  attempts
+  status
+}
+class AuditRecord {
+  who
+  when
+  why
+  action
+}
+class ReconciliationDifference {
+  type
+  status
+}
+class BusinessRule {
+  key
+  value
+}
+
+Account "1" -- "1" Wallet
+Account --> Role
+Account --> VerificationLevel
+Payment --> PaymentStatus
+Wallet "1" *-- "*" LedgerEntry
+Wallet "1" -- "*" Hold
+Account "1" -- "*" Payment : pays >
+Payment "1" -- "0..1" Hold
+Payment "*" --> "1" Service
+Payment "1" *-- "*" PaymentEvent : history
+Payment "1" -- "*" Notification
+Payment "1" -- "0..1" Commission
+Commission "*" --> "1" Account : agent
+Biller "1" *-- "*" Service
+Biller "1" -- "*" FeeRule
+Biller "1" -- "0..1" Promotion : active
+LedgerEntry "1" -- "1" AuditRecord
+ReconciliationDifference "*" --> "0..1" Payment
+@enduml

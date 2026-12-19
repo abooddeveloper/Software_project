@@ -1,0 +1,33 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+title PayLink — Payment life cycle (US-13)
+hide empty description
+
+[*] --> INITIATED
+INITIATED --> FUNDS_HELD : fraud checks pass\nand enough funds
+INITIATED --> REJECTED : fraud check fails\nor insufficient funds
+FUNDS_HELD --> SENT_TO_BILLER : request sent
+SENT_TO_BILLER --> COMPLETED : biller confirms
+SENT_TO_BILLER --> FAILED : biller refuses
+SENT_TO_BILLER --> UNKNOWN : no answer within timeout
+UNKNOWN --> COMPLETED : callback, re-query or\nsettlement file confirms
+UNKNOWN --> FAILED : biller refuses, or\nreconciliation finds no payment
+FAILED --> REFUNDED : hold released
+COMPLETED --> REFUNDED : support approves\nrefund (FR-27, Q-11)
+
+REJECTED --> [*]
+REFUNDED --> [*]
+COMPLETED --> [*]
+
+note right of FUNDS_HELD
+  amount + fee moved from
+  available to held before
+  any biller call (US-14)
+end note
+note bottom of UNKNOWN
+  never refunded automatically:
+  money stays held until a
+  definite answer (Q-13)
+end note
+@enduml

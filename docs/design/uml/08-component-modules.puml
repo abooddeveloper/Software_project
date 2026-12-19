@@ -1,0 +1,47 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+title PayLink — Planned modules (Express 5, TypeScript)
+
+actor "Customer / agent\n(mobile app)" as User
+actor "Admin / support" as Staff
+
+package "PayLink backend" {
+  [REST API\n(JWT, roles)] as API
+  [Payment Processing\n(life cycle, idempotency)] as Pay
+  [Biller Catalog\n+ Fees and Commissions] as Cat
+  [Fraud Checks\n(chain of rules)] as Fraud
+  [Accounts and Wallet\n(holds, top-ups, refunds)] as Wallet
+  [Biller Integration\n(one adapter per biller)] as Int
+  [Notifications\n(SMS / push, retry)] as Notify
+  [Reconciliation\n(nightly settlement match)] as Recon
+}
+
+database "PostgreSQL 16\n(ledger, audit)" as DB
+
+package "Mock billers (one container each)" {
+  [ElectroCo] as E
+  [AquaCo] as A
+  [TopUpNet] as T
+}
+[SMS / push provider\n(mocked)] as SMS
+
+User --> API
+Staff --> API
+API --> Pay
+API --> Cat
+API --> Wallet
+Pay --> Cat : fee
+Pay --> Fraud : check
+Pay --> Wallet : hold / capture / release
+Pay --> Int : pay / re-query
+Int -down-> E
+Int -down-> A
+Int -down-> T
+Wallet -down-> DB : ledger entries
+Recon -down-> DB : read payments
+Pay ..> Notify : <<event>>
+Wallet ..> Notify : <<event>>
+Pay ..> Recon : <<event>>
+Notify --> SMS
+@enduml

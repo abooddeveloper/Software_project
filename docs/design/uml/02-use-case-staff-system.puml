@@ -1,0 +1,48 @@
+@startuml
+!include _style.iuml
+!pragma layout smetana
+title PayLink — Use cases: staff, scheduler and billers
+left to right direction
+
+actor Admin
+actor "Support employee" as Support
+actor "Scheduler" as Timer <<system>>
+actor "Biller\n(ElectroCo, AquaCo, TopUpNet)" as Biller <<external>>
+
+rectangle "PayLink" {
+  usecase "Manage billers and services\n(US-08)" as UC08
+  usecase "Change fees, limits and\npromotions (US-22)" as UC22
+  usecase "View daily totals\n(US-32)" as UC32
+  usecase "Search payment and\nsee its history (US-28)" as UC28
+  usecase "Block / unblock account\n(US-25)" as UC25
+  usecase "Approve refund of a\ncompleted payment (US-31)" as UC31
+  usecase "Review reconciliation\ndifferences (US-30)" as UCdiff
+  usecase "Re-query Unknown payments\nat 1, 5, 15 min (US-15)" as UC15
+  usecase "Run nightly reconciliation\n(US-30)" as UC30
+  usecase "Retry failed notifications\n(US-27)" as UC27
+  usecase "Accept TopUpNet callback,\nignore duplicates (US-18)" as UC18
+  usecase "Record audit entry\n(US-29)" as UC29
+}
+
+Admin --> UC08
+Admin --> UC22
+Admin --> UC32
+Support --> UC28
+Support --> UC25
+Support --> UC31
+Support --> UCdiff
+
+Timer --> UC15
+Timer --> UC30
+Timer --> UC27
+
+UC08 ..> UC29 : <<include>>
+UC22 ..> UC29 : <<include>>
+UC25 ..> UC29 : <<include>>
+UC31 ..> UC29 : <<include>>
+UCdiff ..> UC30 : <<extend>>
+
+UC15 --> Biller : re-query
+UC18 <-- Biller : signed callback
+UC30 <-- Biller : settlement file
+@enduml

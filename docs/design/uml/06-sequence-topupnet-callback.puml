@@ -1,0 +1,41 @@
+@startuml
+!include _style.iuml
+title PayLink — Sequence: TopUpNet callback sent twice (US-18, HC-6)
+autonumber
+hide footbox
+
+participant "Payment\nProcessing" as Pay
+participant "TopUpNet\nadapter" as Adapter
+participant "TopUpNet\n(mock)" as TopUp
+participant "Callback\nendpoint" as CB
+database "Ledger\n(PostgreSQL)" as DB
+participant "Notifications" as Notify
+
+Pay -> Adapter : pay(reference, phone, amount)
+Adapter -> TopUp : top-up request
+TopUp --> Adapter : accepted
+Adapter --> Pay : PENDING
+Pay -> DB : status stays SENT_TO_BILLER,\nstart 30-minute callback timer
+
+... some time later ...
+
+TopUp -> CB : POST /callbacks/topupnet\n(reference, result, HMAC signature)
+CB -> CB : verify HMAC signature
+alt signature invalid
+  CB --> TopUp : 401, logged
+else signature valid
+  CB -> DB : load payment by reference (row lock)
+  CB -> Pay : biller confirmed
+  Pay -> DB : capture hold, status COMPLETED
+  Pay ->> Notify : PaymentFinished event (async)
+  CB --> TopUp : 200
+end
+
+TopUp -> CB : same callback again
+CB -> DB : load payment by reference
+note right of CB : already COMPLETED:\nno state change, no second capture
+CB --> TopUp : 200 (duplicate ignored, logged)
+
+== if no callback arrives ==
+Pay -> DB : after 30 min, status UNKNOWN;\nre-query at 1, 5 and 15 min
+@enduml

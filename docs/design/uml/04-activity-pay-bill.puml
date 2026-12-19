@@ -1,0 +1,54 @@
+@startuml
+!include _style.iuml
+title PayLink — Activity: pay a bill from the wallet (US-11)
+
+start
+:Customer or agent sends pay request
+with an Idempotency-Key;
+if (Key already used by this account
+in the last 24 h? (US-12)) then (yes)
+  :Return the stored result
+  (no second charge, HC-1);
+  stop
+else (no)
+endif
+:Create payment **INITIATED**;
+:Calculate fee and total
+(exact decimals, half-up once) (US-21);
+:Fraud checks: blocked account, single limit,
+daily limit, velocity (US-23, US-24, US-25);
+if (All rules pass?) then (no)
+  :Payment **REJECTED**;
+  stop
+else (yes)
+endif
+if (Available balance >= total?) then (no)
+  :Payment **REJECTED**
+  (insufficient funds);
+  stop
+else (yes)
+endif
+:Move total from available to held
+in one locked transaction (US-07, US-14);
+:Payment **FUNDS_HELD**;
+:Send to biller through its adapter;
+:Payment **SENT_TO_BILLER**;
+switch (Biller answer?)
+case (confirms)
+  :Capture the hold;
+  :Credit 40% of fee as commission
+  if an agent paid;
+  :Payment **COMPLETED**;
+case (refuses, HC-3)
+  :Payment **FAILED**;
+  :Release the hold to available;
+  :Payment **REFUNDED**;
+case (no answer in 10 s, HC-2)
+  :Payment **UNKNOWN**;
+  :Keep money held; re-query at 1, 5
+  and 15 min, then wait for reconciliation;
+endswitch
+:Send SMS / push receipt
+(retry 3 times) (US-26, US-27);
+stop
+@enduml
